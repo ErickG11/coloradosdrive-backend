@@ -44,43 +44,102 @@ Se conserva `FRONTEND_URL` para el enlace al área del alumno en los correos y l
 
 El PDF A4 horizontal usa rojo y blanco, nombre de la escuela, nombre del alumno, curso, fecha, código visible y QR. Se produce en memoria bajo demanda. La descarga administrativa de un revocado incluye marca REVOCADO. No hay archivo en Storage.
 
-## Contrato HTTP
+## Contrato de endpoints
 
-Todas las respuestas llevan `Cache-Control: no-store`. En rutas privadas se usan `authenticate`, `requireRole` y las validaciones de express-validator del proyecto. Administración conserva el guard MFA global. El alumno mantiene controles de cuenta activa, identidad y cambio de contraseña; puede leer certificados aunque termine el acceso académico.
+Todas las respuestas llevan Cache-Control: no-store. Los UUID de ejemplo son ficticios.
+Autenticación privada: Authorization: Bearer <token>. Admin exige rol admin y el guard MFA global cuando está habilitado. Alumno exige rol estudiante, cuenta activa, identidad habilitada y contraseña actualizada. Los certificados siguen accesibles al terminar el acceso académico.
 
-| Método y ruta                                       | Acceso                 | Respuesta                                                                                                                                          |
-| --------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET `/certificates/me`                              | estudiante             | Array `{eligibility,certificate}` por matrícula; `certificate` es el vigente o null.                                                               |
-| GET `/certificates/:id/pdf`                         | estudiante propietario | PDF solo si es suyo y vigente; ajeno/revocado/ausente: 404.                                                                                        |
-| GET `/admin/certificates`                           | admin                  | `{items,total,page,pageSize}`. Filtros `status=vigente\|revocado`, `courseType=A\|B`, `q` por nombre; page=1, pageSize=20 por defecto; máximo 100. |
-| GET `/admin/certificates/eligibility/:enrollmentId` | admin                  | Requisitos con sus cifras. Matrícula ausente: 404.                                                                                                 |
-| POST `/admin/certificates/evaluate/:enrollmentId`   | admin                  | `{certificate,eligibility}`; emisión idempotente. Sin requisitos o con revocación previa: certificate=null.                                        |
-| POST `/admin/certificates/:id/revoke`               | admin                  | JSON `{reason}` obligatorio; devuelve fila revocada. Repetir conserva motivo/evento original.                                                      |
-| POST `/admin/certificates/:id/regenerate`           | admin                  | Devuelve nueva fila. Sin elegibilidad o con reemplazo existente: 409; no deja revocación parcial.                                                  |
-| GET `/admin/certificates/:id/pdf`                   | admin                  | PDF vigente o revocado; registra `descargado_admin` antes de responder.                                                                            |
-| GET `/public/certificates/:code`                    | público                | Vigente: `{estado:"válido",nombre,tipoCurso,fechaGraduacion}`; revocado: `{estado:"revocado"}`.                                                    |
+Tipos compartidos (definen exactamente los objetos anidados de las respuestas):
 
-Público inexistente y mal formado: HTTP 404, cuerpo idéntico `{ "message": "Certificado no encontrado" }`, sin stack, código de error distinto ni campos internos. Reutiliza `publicReadRateLimiter`: 60 solicitudes por IP en 15 minutos; 429 al superar el límite (se omite en tests como las otras lecturas públicas).
+Eligibility, ejemplo completo:
+{"enrollmentId":"20000000-0000-4000-8000-000000000001","eligible":true,"exams":{"fulfilled":true,"approved":4,"required":4},"payments":{"fulfilled":true,"balance":0},"practice":{"fulfilled":true,"attendedMinutes":600,"attendedHours":10,"requiredHours":10,"requiresReview":false}}
 
-Ejemplo de requisitos, con cifras exactas para la decisión (minutos, sin redondear a horas antes de comparar):
+Certificate, ejemplo completo vigente:
+{"id":"10000000-0000-4000-8000-000000000001","enrollment_id":"20000000-0000-4000-8000-000000000001","student_id":"30000000-0000-4000-8000-000000000001","full_name":"María Pérez","course_type":"B","graduation_date":"2026-12-01","verification_code":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","status":"vigente","issued_at":"2026-12-01T15:00:00+00:00","revoked_at":null,"revoked_by":null,"revoke_reason":null,"regenerated_from":null}
 
-```json
-{
-  "enrollmentId": "UUID",
-  "eligible": true,
-  "exams": { "fulfilled": true, "approved": 4, "required": 4 },
-  "payments": { "fulfilled": true, "balance": 0 },
-  "practice": {
-    "fulfilled": true,
-    "attendedMinutes": 600,
-    "attendedHours": 10,
-    "requiredHours": 10,
-    "requiresReview": false
-  }
-}
-```
+Certificate revocado conserva todos esos campos y cambia:
+status="revocado", revoked_at=fecha ISO, revoked_by=UUID del admin y revoke_reason=motivo.
+Certificate regenerado es una fila vigente con id/código/issued_at nuevos y regenerated_from=UUID del anterior; conserva graduation_date y toma el perfil actual.
+Los tipos A/B son cadenas; fechas de graduación YYYY-MM-DD; fechas de auditoría ISO; importes en dólares y horas/minutos numéricos.
 
-La fila privada del certificado contiene `id`, `enrollment_id`, `student_id`, `full_name`, `course_type`, `graduation_date`, `verification_code`, `status`, `issued_at`, `revoked_at`, `revoked_by`, `revoke_reason`, `regenerated_from`. La respuesta pública se construye explícitamente y jamás reutiliza esa fila completa.
+1. GET /certificates/me
+   Rol: estudiante. Entrada: sin cuerpo ni parámetros.
+   200: array de objetos {"eligibility":Eligibility,"certificate":Certificate|null}, uno por matrícula. Sin matrículas: [].
+   Ejemplo JSON exacto con matrícula pendiente:
+   [{"eligibility":{"enrollmentId":"20000000-0000-4000-8000-000000000001","eligible":false,"exams":{"fulfilled":false,"approved":3,"required":4},"payments":{"fulfilled":true,"balance":0},"practice":{"fulfilled":true,"attendedMinutes":600,"attendedHours":10,"requiredHours":10,"requiresReview":false}},"certificate":null}]
+   Errores: 401, 403, 503. Un certificado vigente puede seguir presente aunque los requisitos actuales ya no se cumplan.
+
+2. GET /certificates/:id/pdf
+   Rol: estudiante propietario. Entrada: id UUID; sin cuerpo.
+   200: binario application/pdf, Content-Disposition: attachment; filename="certificado-<id>.pdf". No es JSON.
+   Errores: 400 id inválido; 401/403 autenticación o cuenta; 404 ausente, ajeno o revocado; 503 consulta o FRONTEND_PUBLIC_URL inválida/ausente.
+
+3. GET /admin/certificates
+   Rol: admin. Sin cuerpo. Query opcional: status=vigente|revocado, courseType=A|B, q=nombre (máximo 120 caracteres), page=1..100000, pageSize=1..100. Valores por defecto: page=1, pageSize=20.
+   200: {"items":Certificate[],"total":número,"page":número,"pageSize":número}.
+   Ejemplo JSON exacto sin resultados: {"items":[],"total":0,"page":1,"pageSize":20}
+   Errores: 400 filtro/paginación inválidos; 401, 403, 503.
+
+4. GET /admin/certificates/eligibility/:enrollmentId
+   Rol: admin. Entrada: enrollmentId UUID; sin cuerpo.
+   200: objeto Eligibility completo definido arriba.
+   Errores: 400 UUID inválido; 401, 403; 404 matrícula ausente; 503 consulta.
+
+5. POST /admin/certificates/evaluate/:enrollmentId
+   Rol: admin. Entrada: enrollmentId UUID; sin cuerpo obligatorio.
+   200: {"certificate":Certificate|null,"eligibility":Eligibility}.
+   Ejemplo JSON exacto cuando falta saldo:
+   {"certificate":null,"eligibility":{"enrollmentId":"20000000-0000-4000-8000-000000000001","eligible":false,"exams":{"fulfilled":true,"approved":4,"required":4},"payments":{"fulfilled":false,"balance":20},"practice":{"fulfilled":true,"attendedMinutes":600,"attendedHours":10,"requiredHours":10,"requiresReview":false}}}
+   Si cumple emite o devuelve el vigente de forma idempotente. Si hubo revocación y no hay vigente, certificate=null; debe regenerarse administrativamente. No cumplir requisitos no es un error en este endpoint.
+   Errores: 400 UUID inválido; 401, 403; 404 matrícula ausente; 409 conflicto único; 503 consulta/emisión.
+
+6. POST /admin/certificates/:id/revoke
+   Rol: admin. Entrada: id UUID y cuerpo JSON {"reason":"Corrección administrativa del certificado"}; reason es texto obligatorio de 10 a 500 caracteres tras trim.
+   200: objeto Certificate completo con status="revocado", revoked_at, revoked_by y revoke_reason informados. Ejemplo:
+   {"id":"10000000-0000-4000-8000-000000000001","enrollment_id":"20000000-0000-4000-8000-000000000001","student_id":"30000000-0000-4000-8000-000000000001","full_name":"María Pérez","course_type":"B","graduation_date":"2026-12-01","verification_code":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","status":"revocado","issued_at":"2026-12-01T15:00:00+00:00","revoked_at":"2026-12-02T15:00:00+00:00","revoked_by":"40000000-0000-4000-8000-000000000001","revoke_reason":"Corrección administrativa del certificado","regenerated_from":null}
+   Repetir conserva el motivo/evento original.
+   Errores: 400 UUID/motivo inválido; 401, 403; 404 certificado ausente; 503 escritura.
+
+7. POST /admin/certificates/:id/regenerate
+   Rol: admin. Entrada: id UUID; sin cuerpo obligatorio.
+   200: objeto Certificate completo del reemplazo. Ejemplo:
+   {"id":"10000000-0000-4000-8000-000000000002","enrollment_id":"20000000-0000-4000-8000-000000000001","student_id":"30000000-0000-4000-8000-000000000001","full_name":"María Pérez","course_type":"B","graduation_date":"2026-12-01","verification_code":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","status":"vigente","issued_at":"2026-12-02T15:00:00+00:00","revoked_at":null,"revoked_by":null,"revoke_reason":null,"regenerated_from":"10000000-0000-4000-8000-000000000001"}
+   409 si la RPC devuelve null o una fila con id=null: mensaje "La matrícula aún no cumple los tres requisitos". Nunca responde 200 vacío.
+   409 si el origen ya tiene reemplazo o existe otro vigente: "El certificado ya fue regenerado". No revoca parcialmente si falla la nueva emisión.
+   Otros errores: 400 UUID inválido; 401, 403; 404 origen ausente; 503 consulta/escritura.
+
+8. GET /admin/certificates/:id/pdf
+   Rol: admin. Entrada: id UUID; sin cuerpo.
+   200: binario application/pdf, Content-Disposition: attachment; filename="certificado-<id>.pdf". Admite revocados con marca REVOCADO y registra descargado_admin antes de responder.
+   Errores: 400 UUID inválido; 401, 403; 404 ausente; 503 consulta, auditoría o FRONTEND_PUBLIC_URL inválida/ausente.
+
+9. GET /public/certificates/:code
+   Rol: público, sin token. Entrada: code base64url de 43 caracteres; sin cuerpo.
+   200 vigente, JSON exacto: {"estado":"válido","nombre":"María Pérez","tipoCurso":"B","fechaGraduacion":"2026-12-01"}
+   200 revocado, JSON exacto: {"estado":"revocado"}
+   404 inexistente o mal formado, mismo JSON exacto: {"message":"Certificado no encontrado"}
+   429: más de 60 consultas por IP en 15 minutos (limitador existente; omitido en NODE_ENV=test).
+   503: consulta no disponible. No se devuelven cédula, correo, notas, UUID internos ni motivo de revocación.
+
+Errores comunes y metadatos:
+En producción el manejador global devuelve {"status":"error","message":"mensaje","correlationId":"UUID de la petición"}.
+Ejemplo 409 de regeneración para un admin:
+{"status":"error","message":"La matrícula aún no cumple los tres requisitos","correlationId":"50000000-0000-4000-8000-000000000001","detalles":{"entityIds":{"id":"10000000-0000-4000-8000-000000000001"}}}
+Para admin, detalles.entityIds incluye los parámetros/campos UUID admitidos presentes (id, studentId, enrollmentId, cohortId, reservationId); si no hay ninguno se omite detalles. Fuera de producción se agrega stack. El middleware de privacidad retira stack para alumnos. Los guards de autenticación/MFA pueden agregar code/field según su error. El 429 incorpora code="LIMITE_PETICIONES". Un error interno no controlado puede devolver 500 con message="Internal server error".
+El 404 público anterior se construye directamente, sin estos metadatos ni stack.
+
+requiresReview (mismo contrato para alumno y admin):
+Solo es true si existe otra matrícula, de cualquier estado o tipo, del mismo alumno con el mismo cohort_id no nulo. Incluye duplicados históricos; no compara fechas ni distingue cuál consumió las horas. Dos cohortes distintas o cohort_id=null no activan esta bandera.
+Con true: practice.fulfilled=false, attendedMinutes=null, attendedHours=null, requiredHours conserva el objetivo y eligible=false. Ejemplo exacto de practice:
+{"fulfilled":false,"attendedMinutes":null,"attendedHours":null,"requiredHours":10,"requiresReview":true}
+El alumno lo recibe dentro de GET /certificates/me; el admin en eligibility y evaluate. No existe una nueva pantalla backend: ambos consumidores reciben JSON, sin horas inventadas. Un vigente previo sigue visible y descargable; no se revoca automáticamente. El admin debe revisar la atribución de matrículas; evaluar no emite y regenerar responde 409.
+Objetivo desconocido, horas insuficientes, faltas, saldo o exámenes pendientes NO activan requiresReview por sí solos: únicamente incumplen sus respectivos requisitos.
+
+## Revision de borrado y validacion
+
+Revisión de borrado: 026 fue ampliada por 030/035/060/066b y envuelta por permisos en 081. El cuerpo vigente elimina matrículas antes de users; las cuatro cascadas retiran certificados y eventos sin agregar DELETE explícitos ni debilitar guards. Se conserva el bloqueo IP423 por pagos pendientes/aprobados/en revisión y los permisos administrativos. No hace falta SQL adicional ni 097. Prueba aislada: cuerpo de 060 con ampliación 066b sobre fixtures; no sustituye una prueba remota del conjunto de triggers.
+
+Validación de esta revisión: tsc --noEmit correcto; 36 pruebas correctas en certificateSql.test.ts y certificateRoutes.test.ts (incluye borrado con cadena regenerada y guards, y dos formas de respuesta nula en regeneración). No se aplicó SQL remoto.
 
 ## Aplicación y prueba manual
 

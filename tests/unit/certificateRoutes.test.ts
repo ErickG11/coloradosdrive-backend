@@ -65,6 +65,18 @@ function harness(data: unknown = row) {
   return { app, chain, from, rpc, service, pdf, db };
 }
 describe('RF-07: contrato HTTP y privacidad', () => {
+  it.each([null, { id: null }])(
+    'regenerar sin elegibilidad devuelve 409 incluso con respuesta compuesta nula %j',
+    async (data) => {
+      const h = harness();
+      h.rpc.mockReturnValue(createChain({ data, error: null }));
+      const r = await request(h.app)
+        .post(`/admin/certificates/${id}/regenerate`)
+        .set('X-Test-Role', 'admin');
+      expect(r.status).toBe(409);
+      expect(r.body.message).toBe('La matrícula aún no cumple los tres requisitos');
+    },
+  );
   it('público vigente expone solo los cuatro campos acordados', async () => {
     const h = harness({ ...row, email: 'privado@example.invalid', cedula: 'privada', score: 99 });
     const r = await request(h.app).get(`/public/certificates/${code}`);

@@ -25,3 +25,6 @@ select count(*) filter(where monto_total is null) total_desconocido,
 select count(*) grupos_ambiguos from (select student_id,cohort_id from public.enrollments
  where cohort_id is not null group by student_id,cohort_id having count(*)>1) x;
 -- Revisar grupos ambiguos: sus horas se devuelven como null, requiresReview=true; no emitir.
+
+-- 096 ya aplicada: no volver a ejecutarla. Para contrastar la corrección manual,
+-- usar el inventario de FK del archivo de verificaci?n: cuatro CASCADE y dos RESTRICT.

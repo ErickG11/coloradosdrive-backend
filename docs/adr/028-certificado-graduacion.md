@@ -15,3 +15,5 @@ El código usa 32 bytes aleatorios (256 bits, mayor al mínimo de 128), codifica
 PDFKit y qrcode generan A4 horizontal bajo demanda en memoria, sin Storage. El QR usa `FRONTEND_PUBLIC_URL/verificar/{code}`. Los administradores pueden descargar revocados con marca visible y cada descarga registra auditoría antes de responder. El alumno solo puede descargar sus certificados vigentes, aun cuando haya terminado el acceso al curso; conserva los controles de cuenta activa, identidad y contraseña.
 
 Se reutiliza la contabilidad neta de `monto_total - monto_abonado` y la relación alumno/cohorte para las horas, igual que el historial existente. Los intentos no tienen `enrollment_id`; se reutilizan definitivos aprobados del alumno por materia del tipo. Una futura regla que exija repetir definitivos en una segunda matrícula necesita un contrato académico distinto.
+
+Corrección posterior de 096: matrícula, alumno, origen regenerado y certificado del evento usan ON DELETE CASCADE para el borrado definitivo. Las referencias revoked_by y actor_id conservan RESTRICT.

@@ -33,4 +33,13 @@ do $$ declare e uuid; a uuid; c public.certificates; repeated public.certificate
  if (select count(*) from public.certificates where enrollment_id=e and status='vigente')<>1 then raise exception 'Más de un vigente';end if;
  raise notice 'Emisión, motivo, revocación, regeneración e idempotencia correctos; se revierten al final';
 end $$;
+-- Cuatro CASCADE y dos RESTRICT; consultar también en una instalación 096 ya aplicada.
+select conrelid::regclass tabla,conname,pg_get_constraintdef(oid) definicion
+from pg_constraint where contype='f' and conrelid in ('public.certificates'::regclass,'public.certificate_events'::regclass);
+
+do $$ begin
+ if (select count(*) from pg_constraint where contype='f' and conrelid in ('public.certificates'::regclass,'public.certificate_events'::regclass) and confdeltype='c')<>4
+ or (select count(*) from pg_constraint where contype='f' and conrelid in ('public.certificates'::regclass,'public.certificate_events'::regclass) and confdeltype='r')<>2 then
+ raise exception '096: se esperan cuatro FK CASCADE y dos RESTRICT';end if;
+end $$;
 rollback;

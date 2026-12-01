@@ -20,3 +20,5 @@ do $$ declare expression text;begin
 end $$;
 drop table private.certificate_notification_backup;
 commit;
+
+-- CASCADE no modifica este retiro: la guarda sigue impidiendo borrar certificados reales.

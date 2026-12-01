@@ -21,9 +21,7 @@ async function eligibility(): Promise<{
     )
   ).rows[0].value;
 }
-async function issue(
-  from: string | null = null,
-): Promise<{
+async function issue(from: string | null = null): Promise<{
   id: string | null;
   verification_code: string;
   status: string;
@@ -224,6 +222,78 @@ describe('RF-07: requisitos y operaciones SQL reales sobre fixtures en memoria',
     await db.exec('set role service_role');
     expect((await issue()).id).toBeTruthy();
     await db.exec('reset role');
+  });
+  it('el borrado definitivo existente elimina certificados regenerados y eventos, conservando al administrador', async () => {
+    const old = await issue();
+    await issue(old.id!);
+    await db.exec('begin');
+    try {
+      await db.exec(`
+        create type public.user_role as enum('estudiante','admin','instructor');
+        create table student_deletion_operations(student_id uuid primary key,phase text,status text,updated_at timestamptz,data_deleted_by uuid,data_deleted_at timestamptz);
+        create table payments(student_id uuid,estado text);
+        create table solicitudes_inscripcion(id uuid,student_id uuid);
+        create table solicitud_documentos(id uuid,solicitud_id uuid,storage_path text);
+        alter table exam_attempts add column id uuid;
+        create table attempt_answers(attempt_id uuid);
+        create table practice_slot_cancellations(student_id uuid);
+        create table practice_ratings(student_id uuid);
+        alter table practice_slots add column id uuid,add column scheduled_at timestamptz,add column confirmed_at timestamptz,add column confirmation_notified_at timestamptz,add column release_notified_at timestamptz;
+        create table enrollment_documents(enrollment_id uuid);
+        create table manual_enrollment_operations(student_id uuid);
+        create table student_practice_recovery(student_id uuid);
+        create table material_progress(student_id uuid);
+        create table item_access_rules(student_id uuid,target_type text);
+        insert into student_deletion_operations values('${student}','storage','pendiente',now(),null,null);
+        update users set activo=false where id='${student}';
+      `);
+      const guards = readFileSync(
+        resolve(__dirname, '../../migrations/026_estudiantes_eliminacion.sql'),
+        'utf8',
+      );
+      for (const name of ['assert_student_not_deleting', 'guard_student_deletion_write']) {
+        const begin = guards.indexOf('create function private.' + name + '(');
+        await db.exec(guards.slice(begin, guards.indexOf('end $$;', begin) + 7));
+      }
+      await db.exec(
+        'create trigger enrollments_deletion_guard before insert on enrollments for each row execute function private.guard_student_deletion_write()',
+      );
+      await db.exec('savepoint blocked_write');
+      await expect(
+        db.exec(
+          `insert into enrollments select '20000000-0000-4000-8000-000000000009',student_id,course_id,course_type,cohort_id,monto_total,monto_abonado,horas_practica_objetivo from enrollments`,
+        ),
+      ).rejects.toThrow('eliminación pendiente');
+      await db.exec('rollback to savepoint blocked_write');
+      // Ejecuta el cuerpo real vigente desde 060, con la ampliación de contenido de 066b.
+      const source = readFileSync(
+        resolve(__dirname, '../../migrations/060_alumno_pagos_atomicos.sql'),
+        'utf8',
+      );
+      const fn = source.match(
+        /create or replace function public\.delete_student_data\([\s\S]*?end \$\$;/i,
+      )![0];
+      await db.exec(
+        fn.replace(
+          '  delete from public.exam_attempts where student_id=p_student;',
+          '  delete from public.exam_attempts where student_id=p_student; delete from public.material_progress where student_id=p_student; delete from public.item_access_rules where student_id=p_student;',
+        ),
+      );
+      const result = await db.query<{ value: { phase: string } }>(
+        'select public.delete_student_data($1,$2,now(),array[]::text[]) value',
+        [admin, student],
+      );
+      expect(result.rows[0].value.phase).toBe('auth');
+      expect((await db.query('select count(*)::int n from certificates')).rows[0]).toEqual({
+        n: 0,
+      });
+      expect((await db.query('select count(*)::int n from certificate_events')).rows[0]).toEqual({
+        n: 0,
+      });
+      expect((await db.query('select id from users')).rows).toEqual([{ id: admin }]);
+    } finally {
+      await db.exec('rollback');
+    }
   });
   it('verificación operativa termina en rollback y rollback restaura la restricción anterior', async () => {
     await db.exec(

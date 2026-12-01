@@ -13,14 +13,14 @@ end $$;
 -- Instantáneas del diploma y código público sin datos personales.
 create table public.certificates (
  id uuid primary key default gen_random_uuid(),
- enrollment_id uuid not null references public.enrollments(id) on delete restrict,
- student_id uuid not null references public.users(id) on delete restrict,
+ enrollment_id uuid not null references public.enrollments(id) on delete cascade,
+ student_id uuid not null references public.users(id) on delete cascade,
  full_name text not null, course_type public.course_type not null, graduation_date date not null,
  verification_code text not null unique check(verification_code ~ '^[A-Za-z0-9_-]{43}$'),
  status text not null default 'vigente' check(status in ('vigente','revocado')),
  issued_at timestamptz not null default clock_timestamp(), revoked_at timestamptz,
  revoked_by uuid references public.users(id) on delete restrict, revoke_reason text,
- regenerated_from uuid unique references public.certificates(id) on delete restrict,
+ regenerated_from uuid unique references public.certificates(id) on delete cascade,
  check ((status='vigente' and revoked_at is null and revoked_by is null and revoke_reason is null)
   or (status='revocado' and revoked_at is not null and revoked_by is not null
       and char_length(btrim(revoke_reason)) between 10 and 500 and revoke_reason is not null))
@@ -29,7 +29,7 @@ create unique index certificates_one_current on public.certificates(enrollment_i
 create index certificates_student on public.certificates(student_id,issued_at desc);
 -- Historial conservado sin permitir modificaciones desde la API de datos.
 create table public.certificate_events (
- id uuid primary key default gen_random_uuid(), certificate_id uuid not null references public.certificates(id) on delete restrict,
+ id uuid primary key default gen_random_uuid(), certificate_id uuid not null references public.certificates(id) on delete cascade,
  action text not null check(action in ('emitido','revocado','regenerado','descargado_admin')),
  actor_id uuid references public.users(id) on delete restrict,
  actor_role text not null check(actor_role in ('sistema','admin')),
