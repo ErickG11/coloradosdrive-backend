@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { evaluatePaymentCertificatesSafely } from './certificate.service';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../config/database.types';
 import { throwStudentPaymentError } from '../utils/studentPaymentError';
@@ -28,6 +29,9 @@ export class PaymentReconciliationService {
         p_result: result,
       });
       if (finished.error) throwStudentPaymentError(finished.error);
+      // RF-07: comprueba el estado persistido, sin inferir aprobación de la respuesta del puerto.
+      if (finished.data && result === 'RESUELTO')
+        await evaluatePaymentCertificatesSafely(this.db, id);
       console.warn(
         JSON.stringify({
           correlationId,

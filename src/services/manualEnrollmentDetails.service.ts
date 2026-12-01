@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { evaluateEnrollmentCertificateSafely } from './certificate.service';
 import type { Database } from '../config/database.types';
 import type { DocumentInput, InitialPayment } from '../utils/manualEnrollmentDetails';
 import { validateDocumentUpdates } from '../utils/manualEnrollmentDetails';
@@ -94,6 +95,8 @@ export class ManualEnrollmentDetailsService {
       p_payment: fields.pago ?? null,
     });
     if (error) throw manualEnrollmentError(error);
+    // RF-07: incluye abonos manuales y correcciones del importe de matrícula.
+    if (fields.pago) await evaluateEnrollmentCertificateSafely(this.db, id);
     return this.get(id);
   }
 }

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { evaluateStudentCertificatesSafely } from './certificate.service';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../config/database.types';
 import { PAYMENT_VAT_CENTS, type PaymentConfig } from '../config/paymentConfig';
@@ -166,6 +167,9 @@ export class StudentPaymentService {
       p_hash: paymentDigest(canonical),
     });
     if (response.error) throwStudentPaymentError(response.error);
+    // RF-07: efectivo y simulación comparten esta confirmación ya comprometida.
+    if (response.data.estado === 'aprobado' && payment.student_id)
+      await evaluateStudentCertificatesSafely(this.db, payment.student_id);
     return response.data;
   }
   async simulate(studentId: string, id: string, result: ProviderResult): Promise<StudentPayment> {

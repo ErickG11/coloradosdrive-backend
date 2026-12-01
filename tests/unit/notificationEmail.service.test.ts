@@ -20,12 +20,18 @@ function harness(row = notification) {
   rpc.mockReturnValueOnce(createChain({ data: row, error: null }));
   const from = jest.fn().mockReturnValue(createChain({ data: { activo: true, nombre_completo: 'Alumno' }, error: null }));
   const getUserById = jest.fn().mockResolvedValue({ data: { user: { email: 'fixture@example.invalid' } }, error: null });
-  const email = { sendPracticeConfirmationRequestEmail: jest.fn().mockResolvedValue(undefined), sendNoPracticeEmail: jest.fn().mockResolvedValue(undefined) };
+  const email = { sendPracticeConfirmationRequestEmail: jest.fn().mockResolvedValue(undefined), sendNoPracticeEmail: jest.fn().mockResolvedValue(undefined), sendCertificateReadyEmail: jest.fn().mockResolvedValue(undefined) };
   const service = new NotificationEmailService({ rpc, from, auth: { admin: { getUserById } } } as unknown as SupabaseClient<Database>, email as unknown as EmailService);
   return { rpc, from, getUserById, email, service };
 }
 
 describe('cola persistente de correos', () => {
+  it('RF-07 envía el aviso de certificado por el mailer y confirma su reserva', async () => {
+    const h = harness({ ...notification, tipo: 'certificado_emitido', scheduled_at: null });
+    await h.service.runOnce();
+    expect(h.email.sendCertificateReadyEmail).toHaveBeenCalledWith({ to: 'fixture@example.invalid', messageId: '<notification@notifications.coloradosdrive>' });
+    expect(h.rpc).toHaveBeenCalledWith('finish_notification_email', { p_id: 'notification', p_token: 'lease', p_error: null });
+  });
   it('confirma el envio con su token y conserva el mismo Message-ID', async () => {
     const h = harness();
     await h.service.runOnce();

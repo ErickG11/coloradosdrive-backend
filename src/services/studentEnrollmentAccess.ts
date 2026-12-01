@@ -36,6 +36,11 @@ export async function inscripcionIncompleta(
 // Lista cerrada: cualquier nueva ruta autenticada queda bloqueada por defecto.
 export function permiteInscripcionIncompleta(method: string, mountedPath: string): boolean {
   const path = mountedPath.replace(/\/+$/, '');
+  // RF-07: el egresado conserva lectura y descarga aunque termine el acceso al curso.
+  if (
+    method === 'GET' &&
+    (path === '/certificates/me' || /^\/certificates\/[\da-f-]{36}\/pdf$/i.test(path))
+  ) return true;
   if (['GET', 'PATCH'].includes(method) && path === '/estudiantes/inscripcion/facturacion')
     return true;
   if (

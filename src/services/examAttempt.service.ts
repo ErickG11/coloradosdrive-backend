@@ -2,6 +2,7 @@ import { attemptImageSeconds, signQuestionImages } from './questionImageStorage.
 import type { QuestionImage } from '../models/exam.model';
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { evaluateStudentCertificatesSafely } from './certificate.service';
 
 import type { Database } from '../config/database.types';
 import type { ExamForStudent, QuestionOption } from '../models/exam.model';
@@ -186,6 +187,8 @@ export class ExamAttemptService {
       p_attempt: attemptId,
     });
     if (error) throw translateContentDatabaseError(error);
+    // RF-07: consultar el estado también puede cerrar un definitivo por tiempo agotado.
+    await this.notifyExpiredResults(data);
     return toExamAttempt(checkContentResult(data) as unknown as ExamAttemptRow);
   }
 
@@ -367,7 +370,10 @@ export class ExamAttemptService {
     if (error) throw translateContentDatabaseError(error);
     await this.notifyExpiredResults(data);
     const completedRow = checkContentResult(data) as unknown as ExamAttemptRow;
-    if (examRow.type === 'definitivo') await this.sendResultEmailSafely(completedRow, examRow);
+    if (examRow.type === 'definitivo') {
+      await this.sendResultEmailSafely(completedRow, examRow);
+      await evaluateStudentCertificatesSafely(this.supabase, attemptRow.student_id);
+    }
 
     return {
       attemptId: completedRow.id,
@@ -477,7 +483,10 @@ export class ExamAttemptService {
       const attempt = raw as unknown as ExamAttemptRow;
       try {
         const exam = await this.getExamRowOrThrow(attempt.exam_id);
-        if (exam.type === 'definitivo') await this.sendResultEmailSafely(attempt, exam);
+        if (exam.type === 'definitivo') {
+          await this.sendResultEmailSafely(attempt, exam);
+          await evaluateStudentCertificatesSafely(this.supabase, attempt.student_id);
+        }
       } catch (error) {
         logSafeError('exam_result_email_failed', error);
       }

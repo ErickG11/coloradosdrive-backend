@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { evaluateStudentCertificatesSafely } from './certificate.service';
 
 import type { Database } from '../config/database.types';
 import type { CancelPracticeSlotInput, CancelPracticeSlotResult, CancellationPreview, PracticeSlot, ReleasedPracticeSlot, SwapPracticeResult } from '../models/practiceSlot.model';
@@ -133,6 +134,8 @@ export class PracticeSlotActionService {
       : this.supabase.rpc('correct_practice_attendance', { ...args, p_motivo: motivo });
     const { data, error } = await result.single();
     if (error) throwAttendanceError(error);
+    // RF-07: la asistencia ya está confirmada; una falla adicional no la revierte.
+    if (data.student_id) await evaluateStudentCertificatesSafely(this.supabase, data.student_id);
     return toPracticeSlot(data);
   }
 
