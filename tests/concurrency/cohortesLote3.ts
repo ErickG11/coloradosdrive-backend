@@ -406,7 +406,7 @@ async function main() {
               ? 'private.legacy072_confirm_student_payment'
               : 'public.confirm_student_payment';
             const r = (
-              await db.query(`select ${reserveFn}($1,$2,$3,$4,$5,$6) r`, [
+              await db.query<{ r: { id: string } }>(`select ${reserveFn}($1,$2,$3,$4,$5,$6) r`, [
                 student(1),
                 enrollment(1),
                 plan.franjas,
@@ -416,14 +416,14 @@ async function main() {
               ])
             ).rows[0].r;
             const p = (
-              await db.query(`select ${paymentFn}($1,$2,'kushki',$3) p`, [
+              await db.query<{ p: { id: string } }>(`select ${paymentFn}($1,$2,'kushki',$3) p`, [
                 student(1),
                 r.id,
                 randomUUID(),
               ])
             ).rows[0].p;
             const outcome = (
-              await db.query(
+              await db.query<{ p: { estado: string } }>(
                 `select ${confirmFn}($1,'kushki','fixture','aprobado',15000,'USD',$2,$3) p`,
                 [p.id, hash('legacy-event'), hash('legacy-body')],
               )

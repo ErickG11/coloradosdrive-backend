@@ -1,4 +1,5 @@
 import { adminBillingRouter } from './billing.routes';
+import { certificateRouters } from './certificate.routes';
 import { adminPaymentRouter } from './adminPayment.routes';
 import { examQuestionImageRouter } from './examQuestionImage.routes';
 import { contentAdminRouter, contentStudentRouter } from './content.routes';
@@ -35,6 +36,9 @@ import { adminMfaGuard } from '../middlewares/adminMfa.middleware';
 export const apiRouter = Router();
 // B2 · F21: debe ir antes de cualquier router /admin/*; no hace nada con ADMIN_MFA_REQUIRED=false.
 apiRouter.use('/admin', adminMfaGuard());
+apiRouter.use('/certificates', certificateRouters.student);
+apiRouter.use('/admin/certificates', certificateRouters.admin);
+apiRouter.use('/public/certificates', certificateRouters.public);
 apiRouter.use('/admin/exams', examQuestionImageRouter);
 apiRouter.use('/admin/content', contentAdminRouter);
 apiRouter.use('/estudiantes/content', contentStudentRouter);

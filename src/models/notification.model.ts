@@ -1,4 +1,5 @@
 export const NOTIFICATION_TYPES = [
+  'certificado_emitido', // RF-07: aviso de diploma y correo por la cola existente.
   'recordatorio_practica',
   'espera_apertura',
   'plan_cambiado',

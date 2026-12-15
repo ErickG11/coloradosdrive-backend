@@ -15,6 +15,11 @@ export const PUBLIC_ROUTE_ALLOWLIST: readonly PublicRouteEntry[] = [
   { method: 'GET', path: '/public/courses', reason: 'Catálogo público de cursos para la landing' },
   {
     method: 'GET',
+    path: '/public/certificates/:code',
+    reason: 'RF-07: verificación pública por código de certificado con límite de solicitudes',
+  },
+  {
+    method: 'GET',
     path: '/public/aviso-privacidad',
     reason: 'Aviso de privacidad versionado, texto público',
   },

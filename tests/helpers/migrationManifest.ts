@@ -116,6 +116,8 @@ export const MIGRATION_MANIFEST: readonly MigrationEntry[] = [
   { id: '094', file: '094_materiales_previos_examen.sql', operations: 'inscripcion-094' },
   // 095 (ADR 027) está pendiente de aplicar: se prueba con tests/database/studentIdentity.mjs.
   { id: '095', file: '095_identidad_admin_sin_ventana.sql', operations: 'inscripcion-095' },
+  // 096 se ejercita por separado en tests/unit/certificateSql.test.ts.
+  { id: '096', file: '096_certificados_graduacion.sql', operations: 'certificado-096' },
 ];
 export const EXCLUDED_MIGRATIONS = ['064_precio_por_tipo_curso.sql'] as const;
 export const LATEST_MIGRATION = '094';

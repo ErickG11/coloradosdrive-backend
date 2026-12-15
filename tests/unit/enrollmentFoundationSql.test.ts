@@ -1,4 +1,6 @@
 import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { EmbeddedPostgres } from '../helpers/embeddedPostgres';
 import { enrollmentSql, setupEnrollmentDatabase } from '../helpers/enrollmentDatabase';
 import { approvedMigrations } from '../helpers/migrationManifest';
@@ -93,7 +95,7 @@ test('faltantes, fechas inválidas y evidencia contradictoria quedan sin fechas 
     )
   ).rows;
   writeFileSync(
-    '/tmp/lote1-preflight-fixtures.json',
+    join(tmpdir(), 'lote1-preflight-fixtures.json'),
     JSON.stringify({ syntheticFixturesOnly: true, cases }, null, 2),
   );
   expect(cases).toEqual(

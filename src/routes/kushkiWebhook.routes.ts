@@ -1,4 +1,5 @@
 import { paymentWelcome } from '../services/paymentWelcome';
+import { evaluatePaymentCertificatesSafely } from '../services/certificate.service';
 import { Router } from 'express';
 import { env } from '../config/env';
 import { supabaseAdmin } from '../config/supabase';
@@ -40,6 +41,8 @@ kushkiWebhookRouter.post(
       p_hash: event.hash,
     });
     if (result.error) throwStudentPaymentError(result.error);
+    // RF-07: cubre también confirmaciones tardías del proveedor.
+    if (result.data.estado === 'aprobado') await evaluatePaymentCertificatesSafely(supabaseAdmin, paymentId);
     if (result.data.estado === 'aprobado') await paymentWelcome.deliver(result.data.id);
     res.json({ recibido: true });
   }),

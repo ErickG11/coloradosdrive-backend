@@ -64,6 +64,20 @@ function escapeHtml(value: string): string {
 export class EmailService {
   constructor(private readonly transporter: MailTransport) {}
 
+  // RF-07: avisa sin adjuntar ni exponer el código público en el correo.
+  async sendCertificateReadyEmail(params: { to: string; messageId: string }): Promise<void> {
+    const url = new URL('/student', env.FRONTEND_URL).toString();
+    const text = 'Tu certificado de graduación de ColoradosDrive está disponible. Ingresa a tu cuenta para consultarlo y descargarlo.';
+    await this.transporter.sendMail({
+      from: env.EMAIL_FROM,
+      to: params.to,
+      messageId: params.messageId,
+      subject: 'Tu certificado de graduación está disponible',
+      text: `${text}\n${url}`,
+      html: `<p>${text}</p><p><a href="${escapeHtml(url)}">Ingresar a mi cuenta</a></p>`,
+    });
+  }
+
   async sendPaymentWelcomeEmail(params: {
     to: string;
     nombreCompleto: string;

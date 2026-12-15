@@ -75,6 +75,8 @@ export const env = {
   TRUST_PROXY_HOPS: Number(optionalEnv('TRUST_PROXY_HOPS', nodeEnv === 'production' ? '1' : '0')),
   PORT: Number(optionalEnv('PORT', '3000')),
   FRONTEND_URL: requireEnv('FRONTEND_URL'),
+  // RF-07: URL pública del QR; se valida al solicitar el PDF.
+  FRONTEND_PUBLIC_URL: optionalEnv('FRONTEND_PUBLIC_URL', ''),
   // Orígenes adicionales de CORS (por ejemplo, vistas previas); opcional.
   CORS_ORIGINS: parseCorsOrigins(optionalEnv('CORS_ORIGINS', '')),
   SUPABASE_URL: requireEnv('SUPABASE_URL'),

@@ -65,7 +65,8 @@ describe('Asistencia E4: contratos y permisos HTTP', () => {
       p_actor: 'test-user-id',
       p_attended: false,
     });
-    expect(from).toHaveBeenCalledTimes(1); // Solo autenticacion del instructor, sin UPDATE REST.
+    // Solo consultas para autenticar al instructor y evaluar certificados, sin UPDATE REST.
+    expect(from.mock.calls).toEqual([['users'], ['enrollments']]);
   });
   it.each(['instructor', 'admin'] as const)(
     'corrige como %s con motivo recortado',

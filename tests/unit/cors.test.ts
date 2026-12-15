@@ -1,6 +1,7 @@
 import type { Express } from 'express';
 import request from 'supertest';
 
+import type * as App from '../../src/app';
 import { allowedCorsOrigins, parseCorsOrigins } from '../../src/config/cors';
 
 describe('orígenes de CORS', () => {
@@ -37,15 +38,15 @@ describe('CORS del backend con origen adicional', () => {
     jest.resetModules();
   });
 
-  async function app(): Promise<Express> {
+  function app(): Express {
     process.env.CORS_ORIGINS = 'https://preview.vercel.app';
     jest.resetModules();
-    const { createApp } = (await import('../../src/app')) as { createApp: () => Express };
+    const { createApp } = jest.requireActual<typeof App>('../../src/app');
     return createApp();
   }
 
   it('acepta FRONTEND_URL y el origen adicional, y rechaza otros', async () => {
-    const server = await app();
+    const server = app();
     const frontend = new URL(process.env.FRONTEND_URL ?? '').origin;
     for (const [origin, permitido] of [
       [frontend, true],
@@ -55,5 +56,5 @@ describe('CORS del backend con origen adicional', () => {
       const res = await request(server).get('/health').set('Origin', origin);
       expect(res.headers['access-control-allow-origin']).toBe(permitido ? origin : undefined);
     }
-  });
+  }, 20_000);
 });

@@ -133,10 +133,11 @@ describe('proveedor console con EmailService real', () => {
           },
           { filename: 'stream.txt', content: Readable.from(['SECRETO']) },
           { filename: 'archivo.txt', path },
+          { filename: 'archivo-barras.txt', path: path.replaceAll('\\', '/') },
         ],
       });
       const block = output.mock.calls[0][0] as string;
-      for (const name of ['buffer', 'base64', 'stream', 'archivo'])
+      for (const name of ['buffer', 'base64', 'stream', 'archivo', 'archivo-barras'])
         expect(block).toContain(`${name}.txt: 7 bytes`);
       expect(block).not.toContain('SECRETO');
       expect(block).not.toContain('U0VDUkVUTw==');
@@ -145,12 +146,21 @@ describe('proveedor console con EmailService real', () => {
     }
   });
 
-  it('rechaza adjuntos remotos sin intentar descargarlos', async () => {
+  it.each([
+    'http://example.invalid/privado.pdf',
+    'https://example.invalid/privado.pdf',
+    'file:///C:/privado.pdf',
+    'data:text/plain,secreto',
+    'sftp://example.invalid/privado.pdf',
+    'C:archivo',
+    '\\\\servidor\\recurso',
+    '//servidor/recurso',
+  ])('rechaza rutas de adjuntos no admitidas: %s', async (path) => {
     await expect(
       mailer.sendMail({
         to: 'alumna@example.invalid',
         text: 'Mensaje',
-        attachments: [{ filename: 'remoto.pdf', path: 'https://example.invalid/privado.pdf' }],
+        attachments: [{ filename: 'remoto.pdf', path }],
       }),
     ).rejects.toThrow('no descarga recursos remotos');
     expect(output).not.toHaveBeenCalled();
