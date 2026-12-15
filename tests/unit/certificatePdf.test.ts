@@ -23,6 +23,8 @@ const certificate: CertificateRow = {
 function pageText(pdf: Buffer): string {
   const source = pdf.toString('latin1');
   const contents = /\/Contents (\d+ 0) R/.exec(source)?.[1];
+  if (contents === undefined)
+    throw new Error('El PDF no contiene la referencia /Contents de la página');
   const object = new RegExp(
     `^${contents} obj\\n<<\\n/Length (\\d+)\\n/Filter /FlateDecode\\n>>\\nstream\\n`,
     'm',

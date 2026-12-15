@@ -37,15 +37,15 @@ describe('CORS del backend con origen adicional', () => {
     jest.resetModules();
   });
 
-  async function app(): Promise<Express> {
+  function app(): Express {
     process.env.CORS_ORIGINS = 'https://preview.vercel.app';
     jest.resetModules();
-    const { createApp } = (await import('../../src/app')) as { createApp: () => Express };
+    const { createApp } = jest.requireActual<typeof import('../../src/app')>('../../src/app');
     return createApp();
   }
 
   it('acepta FRONTEND_URL y el origen adicional, y rechaza otros', async () => {
-    const server = await app();
+    const server = app();
     const frontend = new URL(process.env.FRONTEND_URL ?? '').origin;
     for (const [origin, permitido] of [
       [frontend, true],

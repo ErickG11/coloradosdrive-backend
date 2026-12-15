@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { EmbeddedPostgres } from '../helpers/embeddedPostgres';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -80,7 +81,7 @@ beforeEach(async () => {
   );
 });
 afterAll(async () => {
-  await db?.close();
+  await db.close();
 });
 
 describe('RF-07: requisitos y operaciones SQL reales sobre fixtures en memoria', () => {
@@ -161,14 +162,15 @@ describe('RF-07: requisitos y operaciones SQL reales sobre fixtures en memoria',
   });
   it('regenerar revoca y enlaza; el código cambia y no puede bifurcar la cadena', async () => {
     const old = await issue();
-    const next = await issue(old.id!);
+    assert.ok(old.id, 'Se esperaba el certificado original');
+    const next = await issue(old.id);
     expect(next.id).not.toBe(old.id);
     expect(next.verification_code).not.toBe(old.verification_code);
     expect(next.regenerated_from).toBe(old.id);
     expect(
       (await db.query('select status from certificates where id=$1', [old.id])).rows[0],
     ).toEqual({ status: 'revocado' });
-    await expect(issue(old.id!)).rejects.toThrow('CERTIFICATE_ALREADY_REGENERATED');
+    await expect(issue(old.id)).rejects.toThrow('CERTIFICATE_ALREADY_REGENERATED');
   });
   it('si falla la nueva fila, la revocación y sus eventos se revierten juntos', async () => {
     const old = await issue();
@@ -199,13 +201,14 @@ describe('RF-07: requisitos y operaciones SQL reales sobre fixtures en memoria',
   });
   it('revocado no se reemite automáticamente, pero puede regenerarlo el administrador', async () => {
     const c = await issue();
+    assert.ok(c.id, 'Se esperaba un certificado antes de revocarlo');
     await db.query('select public.revoke_certificate_v1($1,$2,$3)', [
       c.id,
       admin,
       'Corrección administrativa necesaria',
     ]);
     expect((await issue()).id).toBeNull();
-    expect((await issue(c.id!)).regenerated_from).toBe(c.id);
+    expect((await issue(c.id)).regenerated_from).toBe(c.id);
   });
   it('RLS y privilegios excluyen anon y authenticated; el servicio sí ejecuta las RPC', async () => {
     for (const role of ['anon', 'authenticated']) {
@@ -225,7 +228,8 @@ describe('RF-07: requisitos y operaciones SQL reales sobre fixtures en memoria',
   });
   it('el borrado definitivo existente elimina certificados regenerados y eventos, conservando al administrador', async () => {
     const old = await issue();
-    await issue(old.id!);
+    assert.ok(old.id, 'Se esperaba el certificado original');
+    await issue(old.id);
     await db.exec('begin');
     try {
       await db.exec(`
@@ -270,11 +274,12 @@ describe('RF-07: requisitos y operaciones SQL reales sobre fixtures en memoria',
         resolve(__dirname, '../../migrations/060_alumno_pagos_atomicos.sql'),
         'utf8',
       );
-      const fn = source.match(
-        /create or replace function public\.delete_student_data\([\s\S]*?end \$\$;/i,
-      )![0];
+      const match = /create or replace function public\.delete_student_data\([\s\S]*?end \$\$;/i.exec(
+        source,
+      );
+      assert.ok(match, 'No se encontró delete_student_data en la migración 060');
       await db.exec(
-        fn.replace(
+        match[0].replace(
           '  delete from public.exam_attempts where student_id=p_student;',
           '  delete from public.exam_attempts where student_id=p_student; delete from public.material_progress where student_id=p_student; delete from public.item_access_rules where student_id=p_student;',
         ),

@@ -14,10 +14,10 @@ import { createChain } from '../helpers/supabaseMock';
 
 // Autenticación simulada solo en esta prueba; se usa el RBAC real y el servicio real.
 jest.mock('../../src/middlewares/auth.middleware', () => ({
-  authenticate: async (req: Request, _res: Response, next: NextFunction) => {
+  authenticate: (req: Request, _res: Response, next: NextFunction) => {
     if (!req.get('X-Test-Role')) {
       next(new AppError('Autenticación requerida', 401));
-      return;
+      return Promise.resolve();
     }
     req.user = {
       id: req.get('X-Test-User') ?? 'student',
@@ -25,6 +25,7 @@ jest.mock('../../src/middlewares/auth.middleware', () => ({
       role: req.get('X-Test-Role') as 'estudiante' | 'admin' | 'instructor',
     };
     next();
+    return Promise.resolve();
   },
 }));
 import { buildCertificateRouters } from '../../src/routes/certificate.routes';
@@ -60,7 +61,7 @@ function harness(data: unknown = row) {
   app.use('/admin/certificates', routers.admin);
   app.use('/public/certificates', routers.public);
   app.use((error: AppError, _req: Request, res: Response, _next: NextFunction) => {
-    res.status(error.statusCode ?? 500).json({ message: error.message });
+    res.status(error.statusCode).json({ message: error.message });
   });
   return { app, chain, from, rpc, service, pdf, db };
 }
