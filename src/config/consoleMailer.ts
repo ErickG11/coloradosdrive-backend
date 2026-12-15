@@ -8,7 +8,11 @@ import { env } from './env';
 import type { MailTransport } from './mailTransport';
 
 function localPath(path: NonNullable<Mail.AttachmentLike['path']>): string {
-  if (typeof path !== 'string' || /^[a-z][a-z\d+.-]*:/i.test(path)) {
+  if (
+    typeof path !== 'string' ||
+    /^[\\/]{2}/.test(path) ||
+    (/^[a-z][a-z\d+.-]*:/i.test(path) && !/^[a-z]:[\\/]/i.test(path))
+  ) {
     throw new Error('El correo de consola no descarga recursos remotos');
   }
   return path;
