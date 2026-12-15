@@ -16,16 +16,16 @@ function centeredText(
   x: number,
   y: number,
   characterSpacing = 0,
-) {
+): void {
   const width = doc.widthOfString(value, { characterSpacing });
   doc.text(value, x - width / 2, y, { lineBreak: false, characterSpacing });
 }
 
-function diamond(doc: PDFKit.PDFDocument, x: number, y: number, radius: number) {
+function diamond(doc: PDFKit.PDFDocument, x: number, y: number, radius: number): void {
   doc.polygon([x, y - radius], [x + radius, y], [x, y + radius], [x - radius, y]).fill(BRAND_RED);
 }
 
-function drawFrame(doc: PDFKit.PDFDocument) {
+function drawFrame(doc: PDFKit.PDFDocument): void {
   const { width, height } = doc.page;
   doc
     .lineWidth(3)
@@ -53,7 +53,7 @@ function drawFrame(doc: PDFKit.PDFDocument) {
   }
 }
 
-function drawName(doc: PDFKit.PDFDocument, name: string, center: number) {
+function drawName(doc: PDFKit.PDFDocument, name: string, center: number): void {
   const width = 650;
   doc.font('Times-Bold').fillColor(DARK_GRAY).fontSize(40);
   const measuredWidth = doc.widthOfString(name);
@@ -78,7 +78,9 @@ function drawName(doc: PDFKit.PDFDocument, name: string, center: number) {
   const lineHeight = doc.currentLineHeight();
   const lineAdvance = lineHeight + 4;
   const top = 305 - (lineHeight + (lines.length - 1) * lineAdvance) / 2;
-  lines.forEach((line, index) => centeredText(doc, line, center, top + index * lineAdvance));
+  lines.forEach((line, index) => {
+    centeredText(doc, line, center, top + index * lineAdvance);
+  });
   const ruleWidth = Math.max(...lines.map((line) => doc.widthOfString(line))) + 20;
   doc
     .lineWidth(0.75)
@@ -87,7 +89,7 @@ function drawName(doc: PDFKit.PDFDocument, name: string, center: number) {
     .stroke(BRAND_RED);
 }
 
-function drawSeal(doc: PDFKit.PDFDocument, x: number, y: number) {
+function drawSeal(doc: PDFKit.PDFDocument, x: number, y: number): void {
   doc.lineWidth(1.2).circle(x, y, 29).stroke(BRAND_RED);
   doc.lineWidth(0.75).circle(x, y, 24).stroke(BRAND_RED);
   const star = Array.from({ length: 10 }, (_, index): [number, number] => {
@@ -131,7 +133,9 @@ export async function certificatePdf(c: CertificateRow, baseUrl: string): Promis
   const chunks: Buffer[] = [];
   const completed = new Promise<Buffer>((resolve, reject) => {
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('end', () => {
+      resolve(Buffer.concat(chunks));
+    });
     doc.on('error', reject);
   });
 

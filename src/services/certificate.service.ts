@@ -175,7 +175,7 @@ export async function evaluateStudentCertificatesSafely(
   try {
     const r = await db.from('enrollments').select('id').eq('student_id', studentId);
     if (r.error) throw r.error;
-    for (const e of r.data ?? []) {
+    for (const e of r.data) {
       await evaluateEnrollmentCertificateSafely(db, e.id);
     }
   } catch (error) {

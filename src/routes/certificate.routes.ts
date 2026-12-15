@@ -14,6 +14,7 @@ import {
 import { certificatePdf } from '../services/certificatePdf.service';
 import { asyncHandler } from '../utils/asyncHandler';
 import { AppError } from '../utils/AppError';
+import { authenticatedUserId } from '../utils/requestUser';
 
 // Las tres superficies comparten servicio pero mantienen sus permisos separados.
 export function buildCertificateRouters(
@@ -31,11 +32,11 @@ export function buildCertificateRouters(
   student.use(asyncHandler(authenticate), requireRole('estudiante'));
   admin.use(asyncHandler(authenticate), requireRole('admin'));
   publicRouter.use(publicReadRateLimiter);
-  const id = () => param('id').isUUID();
+  const id = (): ReturnType<typeof param> => param('id').isUUID();
   student.get(
     '/me',
     asyncHandler(async (req, res) => {
-      res.json(await service.mine(req.user!.id));
+      res.json(await service.mine(authenticatedUserId(req)));
     }),
   );
   student.get(
@@ -43,7 +44,7 @@ export function buildCertificateRouters(
     id(),
     validate,
     asyncHandler(async (req, res) => {
-      const c = await service.get(req.params.id, req.user!.id);
+      const c = await service.get(req.params.id, authenticatedUserId(req));
       const pdf = await renderPdf(c, env.FRONTEND_PUBLIC_URL);
       res.type('pdf').attachment(`certificado-${c.id}.pdf`).send(pdf);
     }),
@@ -85,7 +86,7 @@ export function buildCertificateRouters(
     validate,
     asyncHandler(async (req, res) => {
       res.json({
-        certificate: await service.tryIssueCertificate(req.params.enrollmentId, req.user!.id),
+        certificate: await service.tryIssueCertificate(req.params.enrollmentId, authenticatedUserId(req)),
         eligibility: await service.eligibility(req.params.enrollmentId),
       });
     }),
@@ -99,7 +100,7 @@ export function buildCertificateRouters(
       res.json(
         await service.revoke(
           req.params.id,
-          req.user!.id,
+          authenticatedUserId(req),
           matchedData<{ reason: string }>(req).reason,
         ),
       );
@@ -110,7 +111,7 @@ export function buildCertificateRouters(
     id(),
     validate,
     asyncHandler(async (req, res) => {
-      res.json(await service.regenerate(req.params.id, req.user!.id));
+      res.json(await service.regenerate(req.params.id, authenticatedUserId(req)));
     }),
   );
   admin.get(
@@ -120,7 +121,7 @@ export function buildCertificateRouters(
     asyncHandler(async (req, res) => {
       const c = await service.get(req.params.id);
       const pdf = await renderPdf(c, env.FRONTEND_PUBLIC_URL);
-      await service.recordAdminDownload(c.id, req.user!.id);
+      await service.recordAdminDownload(c.id, authenticatedUserId(req));
       res.type('pdf').attachment(`certificado-${c.id}.pdf`).send(pdf);
     }),
   );
