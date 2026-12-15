@@ -86,7 +86,10 @@ export function buildCertificateRouters(
     validate,
     asyncHandler(async (req, res) => {
       res.json({
-        certificate: await service.tryIssueCertificate(req.params.enrollmentId, authenticatedUserId(req)),
+        certificate: await service.tryIssueCertificate(
+          req.params.enrollmentId,
+          authenticatedUserId(req),
+        ),
         eligibility: await service.eligibility(req.params.enrollmentId),
       });
     }),
