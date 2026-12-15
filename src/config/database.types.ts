@@ -1,4 +1,5 @@
 import type { IdentityDocument } from '../utils/identityDocument';
+import type { CertificateRow, CertificateEligibility } from '../models/certificate.model';
 import type {
   AdminPracticeAbsence,
   PracticeBlock,
@@ -145,6 +146,10 @@ export interface Database {
       };
     };
     Functions: {
+      // RF-07: operaciones atómicas del certificado.
+      certificate_eligibility_v1: { Args: { p_enrollment: string }; Returns: CertificateEligibility };
+      issue_certificate_v1: { Args: { p_enrollment: string; p_code: string; p_actor: string | null; p_from: string | null }; Returns: CertificateRow | null };
+      revoke_certificate_v1: { Args: { p_id: string; p_actor: string; p_reason: string }; Returns: CertificateRow };
       instructor_practice_blocks_v14: {Args: {p_actor: string;p_from: string;p_to: string};Returns: {id:string;slotIds:string[];startsAt:string;endsAt:string;hours:number}[]};
       student_practice_block_options_v14: { Args: { p_student: string }; Returns: PracticeBlockOption[] };
       student_practice_block_summary_v14: { Args: { p_student: string }; Returns: PracticeBlockSummary };
@@ -1156,6 +1161,8 @@ export interface Database {
       };
     };
     Tables: {
+      certificates: ContentTable<CertificateRow, 'enrollment_id' | 'student_id' | 'full_name' | 'course_type' | 'graduation_date' | 'verification_code'>;
+      certificate_events: ContentTable<{ id: string; certificate_id: string; action: 'emitido' | 'revocado' | 'regenerado' | 'descargado_admin'; actor_id: string | null; actor_role: 'sistema' | 'admin'; created_at: string; reason: string | null }, 'certificate_id' | 'action' | 'actor_role'>;
       course_type_prices: FoundationReadOnlyTable<CourseTypePriceRow>;
       enrollment_rule_flags: FoundationReadOnlyTable<EnrollmentRuleFlagRow>;
       enrollment_plan_options: FoundationReadOnlyTable<EnrollmentPlanOptionRow>;

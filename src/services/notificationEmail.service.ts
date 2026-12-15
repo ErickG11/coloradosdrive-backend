@@ -54,6 +54,14 @@ export class NotificationEmailService {
     );
     if (authError) throw authError;
     if (!auth.user.email) throw new Error('Correo del usuario no disponible');
+    // RF-07 reutiliza la reserva, Message-ID y reintentos de la bandeja.
+    if (notification.tipo === 'certificado_emitido') {
+      await this.email.sendCertificateReadyEmail({
+        to: auth.user.email,
+        messageId: `<${notification.id}@notifications.coloradosdrive>`,
+      });
+      return;
+    }
     if (notification.tipo === 'plan_cambiado') {
       await this.email.sendEnrollmentPlanChangedEmail({
         to: auth.user.email,
