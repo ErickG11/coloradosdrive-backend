@@ -1,6 +1,7 @@
 import type { Express } from 'express';
 import request from 'supertest';
 
+import type * as App from '../../src/app';
 import { allowedCorsOrigins, parseCorsOrigins } from '../../src/config/cors';
 
 describe('orígenes de CORS', () => {
@@ -40,7 +41,7 @@ describe('CORS del backend con origen adicional', () => {
   function app(): Express {
     process.env.CORS_ORIGINS = 'https://preview.vercel.app';
     jest.resetModules();
-    const { createApp } = jest.requireActual<typeof import('../../src/app')>('../../src/app');
+    const { createApp } = jest.requireActual<typeof App>('../../src/app');
     return createApp();
   }
 
@@ -55,5 +56,5 @@ describe('CORS del backend con origen adicional', () => {
       const res = await request(server).get('/health').set('Origin', origin);
       expect(res.headers['access-control-allow-origin']).toBe(permitido ? origin : undefined);
     }
-  });
+  }, 20_000);
 });

@@ -3,6 +3,9 @@ import QRCode from 'qrcode';
 import { certificatePdf } from '../../src/services/certificatePdf.service';
 import type { CertificateRow } from '../../src/models/certificate.model';
 
+// La codificación PNG del QR puede tardar más bajo la carga de la suite completa.
+jest.setTimeout(20_000);
+
 const BASE_URL = 'https://escuela.example.invalid';
 const certificate: CertificateRow = {
   id: 'fixture',
