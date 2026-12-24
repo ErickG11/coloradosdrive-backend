@@ -68,6 +68,7 @@ Los tipos A/B son cadenas; fechas de graduación YYYY-MM-DD; fechas de auditorí
    Ejemplo JSON exacto con matrícula pendiente:
    [{"eligibility":{"enrollmentId":"20000000-0000-4000-8000-000000000001","eligible":false,"exams":{"fulfilled":false,"approved":3,"required":4},"payments":{"fulfilled":true,"balance":0},"practice":{"fulfilled":true,"attendedMinutes":600,"attendedHours":10,"requiredHours":10,"requiresReview":false}},"certificate":null}]
    Errores: 401, 403, 503. Un certificado vigente puede seguir presente aunque los requisitos actuales ya no se cumplan.
+   certificate es el más reciente de la matrícula: el vigente o, si no queda ninguno, el revocado, con revoked_by y revoke_reason en null.
 
 2. GET /certificates/:id/pdf
    Rol: estudiante propietario. Entrada: id UUID; sin cuerpo.

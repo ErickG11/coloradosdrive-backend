@@ -138,6 +138,34 @@ describe('RF-07: contrato HTTP y privacidad', () => {
     expect(r.status).toBe(403);
     expect(h.rpc).not.toHaveBeenCalled();
   });
+  it('el alumno recibe su certificado revocado sin motivo ni autor de la revocación', async () => {
+    const h = harness();
+    const certificates = createChain({
+      data: {
+        ...row,
+        status: 'revocado',
+        revoked_at: '2026-12-02T15:00:00+00:00',
+        revoked_by: 'admin',
+        revoke_reason: 'Dato interno de administración',
+      },
+      error: null,
+    });
+    h.from.mockImplementation((table: string) =>
+      table === 'enrollments' ? createChain({ data: [{ id }], error: null }) : certificates,
+    );
+    h.rpc.mockResolvedValue({ data: { enrollmentId: id, eligible: true }, error: null });
+    const r = await request(h.app).get('/certificates/me').set('X-Test-Role', 'estudiante');
+    expect(r.status).toBe(200);
+    expect(r.body[0].certificate).toMatchObject({
+      status: 'revocado',
+      revoked_by: null,
+      revoke_reason: null,
+    });
+    // Sin filtrar por estado y tomando el último emitido.
+    expect(certificates.eq).not.toHaveBeenCalledWith('status', 'vigente');
+    expect(certificates.order).toHaveBeenCalledWith('issued_at', { ascending: false });
+    expect(certificates.limit).toHaveBeenCalledWith(1);
+  });
   it('las rutas privadas exigen autenticación', async () => {
     const h = harness();
     expect((await request(h.app).get('/certificates/me')).status).toBe(401);
