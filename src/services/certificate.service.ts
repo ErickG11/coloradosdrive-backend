@@ -5,6 +5,7 @@ import type {
   CertificateRow,
   CertificateEligibility,
   PublicCertificate,
+  IdentityDocumentLabel,
 } from '../models/certificate.model';
 import { AppError } from '../utils/AppError';
 import { logSafeError } from '../utils/safeLog';
@@ -81,6 +82,18 @@ export class CertificateService {
     if (!r.data) throw certificateNotFound();
     return r.data;
   }
+  // La cédula solo va en el PDF; no se guarda en el certificado ni se publica.
+  async identityDocument(studentId: string): Promise<IdentityDocumentLabel | null> {
+    const r = await this.db
+      .from('users')
+      .select('identity_document_type,identity_document_number,cedula')
+      .eq('id', studentId)
+      .maybeSingle();
+    check(r.error);
+    const number = r.data?.identity_document_number ?? r.data?.cedula;
+    if (!number) return null;
+    return { type: r.data?.identity_document_type ?? 'cedula', number };
+  }
   async publicVerification(code: string): Promise<PublicCertificate> {
     // Mal formato y ausente comparten exactamente la misma respuesta HTTP.
     if (!validVerificationCode(code)) throw certificateNotFound();
@@ -149,14 +162,12 @@ export class CertificateService {
     return r.data;
   }
   async recordAdminDownload(id: string, actor: string): Promise<void> {
-    const r = await this.db
-      .from('certificate_events')
-      .insert({
-        certificate_id: id,
-        action: 'descargado_admin',
-        actor_id: actor,
-        actor_role: 'admin',
-      });
+    const r = await this.db.from('certificate_events').insert({
+      certificate_id: id,
+      action: 'descargado_admin',
+      actor_id: actor,
+      actor_role: 'admin',
+    });
     check(r.error);
   }
 }

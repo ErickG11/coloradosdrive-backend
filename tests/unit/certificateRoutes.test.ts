@@ -130,6 +130,19 @@ describe('RF-07: contrato HTTP y privacidad', () => {
     expect(r.headers['content-type']).toContain('application/pdf');
     expect(r.headers['content-disposition']).toContain(`certificado-${id}.pdf`);
   });
+  it('el PDF recibe la cédula del alumno del certificado', async () => {
+    const h = harness({
+      ...row,
+      identity_document_type: 'cedula',
+      identity_document_number: '1712345678',
+    });
+    await request(h.app).get(`/certificates/${id}/pdf`).set('X-Test-Role', 'estudiante');
+    expect(h.pdf).toHaveBeenCalledWith(expect.anything(), expect.any(String), {
+      type: 'cedula',
+      number: '1712345678',
+    });
+    expect(h.chain.eq).toHaveBeenCalledWith('id', row.student_id);
+  });
   it.each(['estudiante', 'instructor'])('el rol %s no accede a administración', async (role) => {
     const h = harness();
     const r = await request(h.app)

@@ -35,3 +35,7 @@ export type PublicCertificate =
       tipoCurso: 'A' | 'B';
       fechaGraduacion: string;
     };
+export interface IdentityDocumentLabel {
+  type: 'cedula' | 'pasaporte' | 'otro';
+  number: string;
+}

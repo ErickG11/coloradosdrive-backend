@@ -1,5 +1,6 @@
 import { adminBillingRouter } from './billing.routes';
 import { certificateRouters } from './certificate.routes';
+import { receiptRouters } from './receipt.routes';
 import { adminPaymentRouter } from './adminPayment.routes';
 import { examQuestionImageRouter } from './examQuestionImage.routes';
 import { contentAdminRouter, contentStudentRouter } from './content.routes';
@@ -39,6 +40,9 @@ apiRouter.use('/admin', adminMfaGuard());
 apiRouter.use('/certificates', certificateRouters.student);
 apiRouter.use('/admin/certificates', certificateRouters.admin);
 apiRouter.use('/public/certificates', certificateRouters.public);
+// Antes de '/estudiantes': el router propio ya autentica y exige el rol.
+apiRouter.use('/estudiantes/comprobantes', receiptRouters.student);
+apiRouter.use('/admin/comprobantes', receiptRouters.admin);
 apiRouter.use('/admin/exams', examQuestionImageRouter);
 apiRouter.use('/admin/content', contentAdminRouter);
 apiRouter.use('/estudiantes/content', contentStudentRouter);

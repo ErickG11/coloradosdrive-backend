@@ -118,6 +118,8 @@ export const MIGRATION_MANIFEST: readonly MigrationEntry[] = [
   { id: '095', file: '095_identidad_admin_sin_ventana.sql', operations: 'inscripcion-095' },
   // 096 se ejercita por separado en tests/unit/certificateSql.test.ts.
   { id: '096', file: '096_certificados_graduacion.sql', operations: 'certificado-096' },
+  // 097 se ejercita por separado en tests/unit/receiptSql.test.ts.
+  { id: '097', file: '097_comprobantes_pago.sql', operations: 'comprobantes-097' },
 ];
 export const EXCLUDED_MIGRATIONS = ['064_precio_por_tipo_curso.sql'] as const;
 export const LATEST_MIGRATION = '094';
