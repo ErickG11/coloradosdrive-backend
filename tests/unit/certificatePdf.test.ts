@@ -74,6 +74,15 @@ it('genera una sola página A4 horizontal con texto y QR al verificador público
   }
 });
 
+it('muestra la cédula junto al nombre sin añadir páginas', async () => {
+  const pdf = await certificatePdf(certificate, BASE_URL, {
+    type: 'cedula',
+    number: '1712345678',
+  });
+  expect(pdf.toString('latin1').match(/\/Type \/Page\b/g)).toHaveLength(1);
+  expect(pageText(pdf)).toContain('Cédula de identidad N.º 1712345678');
+});
+
 it('muestra el nombre extenso completo y la marca semitransparente en un certificado revocado', async () => {
   const full_name = 'María Fernanda Peñaloza Dueñas de los Ángeles Muñoz Cañizares y Álvarez Núñez';
   const pdf = await certificatePdf({ ...certificate, full_name, status: 'revocado' }, BASE_URL);

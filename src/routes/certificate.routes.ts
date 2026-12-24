@@ -45,7 +45,11 @@ export function buildCertificateRouters(
     validate,
     asyncHandler(async (req, res) => {
       const c = await service.get(req.params.id, authenticatedUserId(req));
-      const pdf = await renderPdf(c, env.FRONTEND_PUBLIC_URL);
+      const pdf = await renderPdf(
+        c,
+        env.FRONTEND_PUBLIC_URL,
+        await service.identityDocument(c.student_id),
+      );
       res.type('pdf').attachment(`certificado-${c.id}.pdf`).send(pdf);
     }),
   );
@@ -123,7 +127,11 @@ export function buildCertificateRouters(
     validate,
     asyncHandler(async (req, res) => {
       const c = await service.get(req.params.id);
-      const pdf = await renderPdf(c, env.FRONTEND_PUBLIC_URL);
+      const pdf = await renderPdf(
+        c,
+        env.FRONTEND_PUBLIC_URL,
+        await service.identityDocument(c.student_id),
+      );
       await service.recordAdminDownload(c.id, authenticatedUserId(req));
       res.type('pdf').attachment(`certificado-${c.id}.pdf`).send(pdf);
     }),

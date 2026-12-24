@@ -36,6 +36,9 @@ Los códigos usan 32 bytes aleatorios (256 bits) en base64url, 43 caracteres. La
 
 Las instantáneas no cambian cuando se edita el perfil. Las FK restrictivas conservan certificados y auditoría: eliminar físicamente una matrícula o usuario con certificados requiere una decisión de retención, no un borrado en cascada.
 
+El PDF muestra, bajo el nombre, el documento de identidad del alumno (`users`), leído al generarlo
+(CD-365). No se guarda en `certificates` y la verificación pública nunca lo devuelve.
+
 ## Variables y dependencias
 
 `FRONTEND_PUBLIC_URL` es la URL base pública, sin query, fragmento ni credenciales. Ejemplo ficticio: `https://escuela.example.invalid`. El QR apunta a `{FRONTEND_PUBLIC_URL}/verificar/{verification_code}`. Si falta o es inválida, la descarga responde 503, sin impedir la emisión ni el arranque del backend.

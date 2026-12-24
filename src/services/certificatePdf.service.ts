@@ -1,12 +1,17 @@
 import { resolve } from 'node:path';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
-import type { CertificateRow } from '../models/certificate.model';
+import type { CertificateRow, IdentityDocumentLabel } from '../models/certificate.model';
 import { AppError } from '../utils/AppError';
 
 const BRAND_RED = '#c62828';
 const DARK_GRAY = '#18202b';
 const SECONDARY_GRAY = '#566171';
+const DOCUMENT_LABELS: Record<IdentityDocumentLabel['type'], string> = {
+  cedula: 'Cédula de identidad',
+  pasaporte: 'Pasaporte',
+  otro: 'Documento de identidad',
+};
 const LOGO_PATH = resolve(__dirname, '../../assets/logo-certificado.png');
 const LONG_DATE = new Intl.DateTimeFormat('es-EC', { dateStyle: 'long', timeZone: 'UTC' });
 
@@ -101,7 +106,11 @@ function drawSeal(doc: PDFKit.PDFDocument, x: number, y: number): void {
 }
 
 // Produce un A4 horizontal en memoria; no persiste archivos en Storage.
-export async function certificatePdf(c: CertificateRow, baseUrl: string): Promise<Buffer> {
+export async function certificatePdf(
+  c: CertificateRow,
+  baseUrl: string,
+  identity: IdentityDocumentLabel | null = null,
+): Promise<Buffer> {
   let verificationPage: string;
   let url: URL;
   try {
@@ -161,16 +170,20 @@ export async function certificatePdf(c: CertificateRow, baseUrl: string): Promis
   doc.font('Times-Italic').fontSize(16).fillColor(SECONDARY_GRAY);
   centeredText(doc, 'Se certifica que', center, 251);
   drawName(doc, c.full_name, center);
+  if (identity) {
+    doc.font('Helvetica').fontSize(11).fillColor(DARK_GRAY);
+    centeredText(doc, `${DOCUMENT_LABELS[identity.type]} N.º ${identity.number}`, center, 343);
+  }
   doc.font('Helvetica').fontSize(13).fillColor(DARK_GRAY);
   centeredText(
     doc,
     `ha aprobado satisfactoriamente el curso de conducción Tipo ${c.course_type}`,
     center,
-    352,
+    identity ? 361 : 352,
   );
   const date = LONG_DATE.format(new Date(`${c.graduation_date}T00:00:00Z`));
   doc.fontSize(11).fillColor(SECONDARY_GRAY);
-  centeredText(doc, `Santo Domingo de los Tsáchilas, ${date}`, center, 378);
+  centeredText(doc, `Santo Domingo de los Tsáchilas, ${date}`, center, identity ? 383 : 378);
 
   const signatureX = center - 228;
   doc
