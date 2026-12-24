@@ -1,5 +1,6 @@
 import type { IdentityDocument } from '../utils/identityDocument';
 import type { CertificateRow, CertificateEligibility } from '../models/certificate.model';
+import type { ReceiptRow } from '../models/receipt.model';
 import type {
   AdminPracticeAbsence,
   PracticeBlock,
@@ -1161,6 +1162,7 @@ export interface Database {
       };
     };
     Tables: {
+      payment_receipts: { Row: ReceiptRow; Insert: never; Update: never; Relationships: [] };
       certificates: ContentTable<CertificateRow, 'enrollment_id' | 'student_id' | 'full_name' | 'course_type' | 'graduation_date' | 'verification_code'>;
       certificate_events: ContentTable<{ id: string; certificate_id: string; action: 'emitido' | 'revocado' | 'regenerado' | 'descargado_admin'; actor_id: string | null; actor_role: 'sistema' | 'admin'; created_at: string; reason: string | null }, 'certificate_id' | 'action' | 'actor_role'>;
       course_type_prices: FoundationReadOnlyTable<CourseTypePriceRow>;
