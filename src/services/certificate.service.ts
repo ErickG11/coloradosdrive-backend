@@ -58,14 +58,18 @@ export class CertificateService {
     check(e.error);
     return Promise.all(
       (e.data ?? []).map(async ({ id }) => {
+        // El más reciente: el vigente o, si no queda ninguno, el último revocado.
         const c = await this.db
           .from('certificates')
           .select()
           .eq('enrollment_id', id)
-          .eq('status', 'vigente')
+          .order('issued_at', { ascending: false })
+          .limit(1)
           .maybeSingle();
         check(c.error);
-        return { eligibility: await this.eligibility(id), certificate: c.data };
+        // El alumno ve que fue revocado, pero no el motivo ni quién lo revocó.
+        const certificate = c.data && { ...c.data, revoked_by: null, revoke_reason: null };
+        return { eligibility: await this.eligibility(id), certificate };
       }),
     );
   }
