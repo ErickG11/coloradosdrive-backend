@@ -6,11 +6,14 @@ import { supabaseAdmin } from '../config/supabase';
 import { validateFields } from '../middlewares/validate';
 import { buildRateLimiter } from '../middlewares/rateLimit';
 import { StudentPaymentService, paymentView } from '../services/studentPayment.service';
+import { InstallmentService } from '../services/installment.service';
+import { deferredOptions, type DeferredChoice } from '../services/payments/kushkiDeferred';
 import { asyncHandler } from '../utils/asyncHandler';
 import { AppError } from '../utils/AppError';
 import { createHmac } from 'node:crypto';
 export const studentPaymentRouter = Router();
 export const paymentService = new StudentPaymentService(supabaseAdmin, env);
+export const installmentService = new InstallmentService(supabaseAdmin, env);
 function subject(req: Request): string {
   if (!req.user) throw new AppError('Inicia sesión nuevamente.', 401, { code: 'SESION_REQUERIDA' });
   return req.user.id;
@@ -33,6 +36,7 @@ export function strictPaymentBody(keys: string[]): ValidationChain {
     )
     .withMessage('El pago contiene campos no permitidos.');
 }
+const binLimit = buildRateLimiter(30, env.NODE_ENV === 'test', paymentRateKey);
 const id = (): ValidationChain => param('id').isUUID().withMessage('Selecciona un pago válido.');
 studentPaymentRouter.use((req, _res, next) => {
   if (Object.keys(req.query).length) {
@@ -46,6 +50,7 @@ studentPaymentRouter.get('/config', readLimit, (_req, res) =>
     proveedor: env.PAYMENT_PROVIDER,
     publicKey: env.PAYMENT_PROVIDER === 'kushki' ? env.KUSHKI_PUBLIC_KEY : null,
     inTest: env.KUSHKI_ENVIRONMENT === 'uat',
+    ivaTarifa: env.PAYMENT_VAT_PERCENT,
   }),
 );
 studentPaymentRouter.get(
@@ -94,6 +99,42 @@ studentPaymentRouter.post(
   }),
 );
 studentPaymentRouter.get(
+  '/cuotas',
+  readLimit,
+  asyncHandler(async (req, res) => {
+    res.json({ matriculas: await installmentService.accounts(subject(req)) });
+  }),
+);
+studentPaymentRouter.post(
+  '/cuotas/:id/pagar',
+  writeLimit,
+  [
+    id(),
+    strictPaymentBody(['attemptKey']),
+    body('attemptKey').isUUID().withMessage('El intento no es válido.'),
+  ],
+  validateFields,
+  asyncHandler(async (req, res) => {
+    const data = matchedData<{ id: string; attemptKey: string }>(req);
+    const paymentId = await installmentService.begin(subject(req), data.id, data.attemptKey);
+    res.status(201).json(paymentView(await paymentService.own(subject(req), paymentId)));
+  }),
+);
+studentPaymentRouter.get(
+  '/diferido/:bin',
+  binLimit,
+  [
+    param('bin')
+      .matches(/^\d{6,8}$/)
+      .withMessage('Escribe los primeros 6 dígitos de la tarjeta.'),
+  ],
+  validateFields,
+  asyncHandler(async (req, res) => {
+    const { bin } = matchedData<{ bin: string }>(req);
+    res.json({ opciones: await deferredOptions(env, bin) });
+  }),
+);
+studentPaymentRouter.get(
   '/:id',
   readLimit,
   [id()],
@@ -132,7 +173,28 @@ studentPaymentRouter.post(
   writeLimit,
   [
     id(),
-    strictPaymentBody(['token']),
+    strictPaymentBody(['token', 'bin', 'diferido']),
+    body('bin')
+      .optional()
+      .isString()
+      .bail()
+      .matches(/^\d{6,8}$/),
+    body('diferido')
+      .optional()
+      .custom(
+        (v: unknown, { req }) =>
+          typeof (req.body as { bin?: unknown }).bin === 'string' &&
+          !!v &&
+          typeof v === 'object' &&
+          Object.keys(v).sort().join() === 'gracia,meses,tipo',
+      )
+      .withMessage('Selecciona una opción de diferido válida.'),
+    body('diferido.tipo')
+      .if(body('diferido').exists())
+      .isString()
+      .matches(/^\d{1,3}$/),
+    body('diferido.meses').if(body('diferido').exists()).isInt({ min: 1, max: 48 }).toInt(),
+    body('diferido.gracia').if(body('diferido').exists()).isInt({ min: 0, max: 12 }).toInt(),
     body('token')
       .isString()
       .bail()
@@ -141,7 +203,13 @@ studentPaymentRouter.post(
   ],
   validateFields,
   asyncHandler(async (req, res) => {
-    const data = matchedData<{ id: string; token: string }>(req);
-    res.status(202).json(await paymentService.charge(subject(req), data.id, data.token));
+    const data = matchedData<{
+      id: string;
+      token: string;
+      bin?: string;
+      diferido?: DeferredChoice;
+    }>(req);
+    const card = data.bin && data.diferido ? { bin: data.bin, diferido: data.diferido } : undefined;
+    res.status(202).json(await paymentService.charge(subject(req), data.id, data.token, card));
   }),
 );

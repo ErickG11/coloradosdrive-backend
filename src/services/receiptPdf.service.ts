@@ -49,6 +49,18 @@ export async function receiptPdf(receipt: Receipt, student: string): Promise<Buf
     ['Alumno', student],
     ['Concepto', receipt.concepto],
     ['Forma de pago', METHODS[receipt.metodo]],
+    ['Impuesto', `IVA ${String(receipt.ivaTarifa ?? 0)}%${receipt.ivaTarifa ? ' incluido' : ''}`],
+    ...(receipt.diferido
+      ? [
+          [
+            'Diferido',
+            `${String(receipt.diferido.meses)} meses · ${receipt.diferido.nombre}` +
+              (receipt.diferido.gracia
+                ? ` · ${String(receipt.diferido.gracia)} meses de gracia`
+                : ''),
+          ] as [string, string],
+        ]
+      : []),
   ];
   for (const [label, value] of rows) {
     doc.font('Helvetica').fontSize(9).fillColor(SECONDARY_GRAY).text(label);

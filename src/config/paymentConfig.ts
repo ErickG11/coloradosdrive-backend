@@ -7,8 +7,11 @@ export interface PaymentConfig {
   KUSHKI_WEBHOOK_SECRET: string;
   KUSHKI_MERCHANT_ID: string;
   KUSHKI_ENVIRONMENT: 'uat' | 'production';
+  /** IVA incluido en el precio; 0 por servicio de educación (art. 56 LRTI, por confirmar). */
+  PAYMENT_VAT_PERCENT: number;
+  KUSHKI_RECONCILIATION: 'off' | 'analytics';
 }
-// IVA aún no definido por negocio: constante explícita, no una tasa fiscal inferida.
+// El precio ya incluye el IVA: el desglose no cambia saldos ni importes cobrados.
 export const PAYMENT_VAT_CENTS = 0;
 export function loadPaymentConfig(source: NodeJS.ProcessEnv): PaymentConfig {
   function text(name: string, fallback: string): string {
@@ -31,6 +34,12 @@ export function loadPaymentConfig(source: NodeJS.ProcessEnv): PaymentConfig {
   const environment = text('KUSHKI_ENVIRONMENT', 'uat');
   if (environment !== 'uat' && environment !== 'production')
     throw new Error('KUSHKI_ENVIRONMENT debe ser uat o production');
+  const vatRaw = text('PAYMENT_VAT_PERCENT', '0');
+  if (!/^\d{1,2}$/.test(vatRaw))
+    throw new Error('PAYMENT_VAT_PERCENT debe ser un entero entre 0 y 99');
+  const reconciliation = text('KUSHKI_RECONCILIATION', 'off');
+  if (reconciliation !== 'off' && reconciliation !== 'analytics')
+    throw new Error('KUSHKI_RECONCILIATION debe ser off o analytics');
   function credential(name: string): string {
     const value = source[name]?.trim() ?? '';
     if (provider === 'kushki' && !value)
@@ -41,6 +50,8 @@ export function loadPaymentConfig(source: NodeJS.ProcessEnv): PaymentConfig {
     PAYMENT_PROVIDER: provider,
     PAYMENT_SURCHARGE_CENTS: surcharge,
     KUSHKI_ENVIRONMENT: environment,
+    PAYMENT_VAT_PERCENT: Number(vatRaw),
+    KUSHKI_RECONCILIATION: reconciliation,
     KUSHKI_PUBLIC_KEY: credential('KUSHKI_PUBLIC_KEY'),
     KUSHKI_PRIVATE_KEY: credential('KUSHKI_PRIVATE_KEY'),
     KUSHKI_WEBHOOK_SECRET: credential('KUSHKI_WEBHOOK_SECRET'),

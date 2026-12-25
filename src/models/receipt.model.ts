@@ -9,6 +9,9 @@ export interface ReceiptRow extends Record<string, unknown> {
   concepto: string;
   metodo: 'simulado' | 'manual' | 'kushki';
   emitido_at: string;
+  // Migración 098.
+  correo_pendiente?: boolean;
+  correo_intentos?: number;
 }
 export interface Receipt {
   id: string;
@@ -18,4 +21,6 @@ export interface Receipt {
   concepto: string;
   metodo: ReceiptRow['metodo'];
   fecha: string;
+  ivaTarifa?: number;
+  diferido?: { meses: number; gracia: number; nombre: string };
 }

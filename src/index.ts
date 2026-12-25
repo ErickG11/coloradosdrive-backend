@@ -4,6 +4,7 @@ import { logSafeError } from './utils/safeLog';
 import { startRequestEmailCron } from './jobs/requestEmailCron';
 import { startBillingCron } from './jobs/billingCron';
 import { startPaymentReconciliationCron } from './jobs/paymentReconciliationCron';
+import { startOverdueInstallmentsCron } from './jobs/overdueInstallmentsCron';
 import { startPaymentWelcomeCron } from './jobs/paymentWelcomeCron';
 import { startStudentScheduleExpiryCron } from './jobs/studentScheduleExpiryCron';
 import { createApp } from './app';
@@ -35,6 +36,7 @@ if (process.env.DISABLE_CRON !== 'true') {
   startStudentScheduleExpiryCron();
   startPaymentWelcomeCron();
   startPaymentReconciliationCron();
+  startOverdueInstallmentsCron();
   startBillingCron();
   startRequestEmailCron();
   startSolicitudCleanupCron();

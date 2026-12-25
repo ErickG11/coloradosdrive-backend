@@ -7,10 +7,12 @@ import type { PaymentRow, StudentPayment } from '../models/studentPayment.model'
 import { AppError } from '../utils/AppError';
 import { throwStudentPaymentError } from '../utils/studentPaymentError';
 import { expireStudentSchedule } from './studentScheduleExpiry.service';
-import { KushkiPaymentProvider } from './payments/kushkiProvider';
+import { KushkiPaymentProvider, vatBreakdown } from './payments/kushkiProvider';
+import { deferredOptions, matchDeferred, type DeferredChoice } from './payments/kushkiDeferred';
 import {
   ManualPaymentProvider,
   SimulatedPaymentProvider,
+  type PaymentContact,
   type ProviderResult,
 } from './payments/paymentProvider';
 type Db = SupabaseClient<Database>;
@@ -34,6 +36,9 @@ export function paymentView(p: PaymentRow): StudentPayment {
     serverNow: new Date().toISOString(),
     requiereRevision: p.estado === 'revision',
     puedeCobrar: p.proveedor === 'kushki' && p.estado === 'pendiente' && p.dispatch_at === null,
+    ...(p.concepto === 'cuota' ? { concepto: p.concepto } : {}),
+    ...(p.diferido_meses ? { diferidoMeses: p.diferido_meses } : {}),
+    ...(p.iva_tarifa ? { ivaTarifa: p.iva_tarifa } : {}),
   };
 }
 export class StudentPaymentService {
@@ -202,10 +207,34 @@ export class StudentPaymentService {
     const payment = await this.begin(student, reservation, attempt, { id: actor, comprobante });
     if (payment.estado !== 'pendiente') return payment;
     const row = await this.own(student, payment.id);
+    await this.recordTerms(row);
     const outcome = await new ManualPaymentProvider().charge(payment);
     return this.record(row, outcome.resultado, outcome.referencia ?? `cash-${payment.id}`);
   }
-  async charge(studentId: string, id: string, token: string): Promise<StudentPayment> {
+  /** Anota IVA y diferido antes del envío; con IVA 0 y sin diferido no hace nada. */
+  private async recordTerms(
+    row: PaymentRow,
+    diferido?: DeferredChoice & { nombre: string },
+  ): Promise<void> {
+    const percent = this.config.PAYMENT_VAT_PERCENT;
+    if (!percent && !diferido) return;
+    const r = await this.db.rpc('set_payment_terms', {
+      p_id: row.id,
+      p_meses: diferido?.meses ?? null,
+      p_gracia: diferido?.gracia ?? null,
+      p_tipo: diferido?.tipo ?? null,
+      p_nombre: diferido?.nombre ?? null,
+      p_iva_tarifa: percent,
+      p_iva_centavos: vatBreakdown(row.total_centavos, percent).ivaCentavos,
+    });
+    if (r.error) throwStudentPaymentError(r.error);
+  }
+  async charge(
+    studentId: string,
+    id: string,
+    token: string,
+    card?: { bin: string; diferido: DeferredChoice },
+  ): Promise<StudentPayment> {
     const row = await this.own(studentId, id);
     if (this.config.PAYMENT_PROVIDER !== 'kushki' || row.proveedor !== 'kushki')
       throw new AppError('El pago con tarjeta está deshabilitado.', 403, {
@@ -213,6 +242,32 @@ export class StudentPaymentService {
       });
     if (row.estado !== 'pendiente') return paymentView(row);
     // Preparar contacto ANTES de reclamar dispatch: un fallo local aún permite reintentar.
+    const contact = await this.contact(studentId);
+    // La elección se valida contra Kushki antes de reclamar el envío.
+    const diferido = card
+      ? matchDeferred(await deferredOptions(this.config, card.bin), card.diferido)
+      : undefined;
+    await this.recordTerms(row, diferido);
+    const claim = await this.db.rpc('claim_payment_dispatch', { p_id: row.id });
+    if (claim.error) throwStudentPaymentError(claim.error);
+    if (!claim.data) return paymentView(await this.own(studentId, id));
+    const outcome = await new KushkiPaymentProvider(this.config).charge(paymentView(row), {
+      token,
+      contact,
+      ...(diferido ? { diferido } : {}),
+    });
+    if (outcome.referencia) {
+      const reference = await this.db.rpc('record_payment_reference', {
+        p_id: row.id,
+        p_proveedor: 'kushki',
+        p_referencia: outcome.referencia,
+      });
+      if (reference.error) throwStudentPaymentError(reference.error);
+    }
+    return paymentView(await this.own(studentId, id));
+  }
+  /** La solicitud aprobada manda; la matrícula manual no tiene solicitud y usa el perfil. */
+  private async contact(studentId: string): Promise<PaymentContact> {
     const [profile, user] = await Promise.all([
       this.db
         .from('solicitudes_inscripcion')
@@ -224,41 +279,35 @@ export class StudentPaymentService {
         .maybeSingle(),
       this.db.auth.admin.getUserById(studentId),
     ]);
-    if (
-      profile.error ||
-      user.error ||
-      !profile.data?.cedula ||
-      !profile.data.nombres ||
-      !profile.data.apellidos ||
-      !user.data.user.email
-    )
-      throw new AppError(
-        'No pudimos preparar el pago. Consulta tu estado antes de reintentar.',
-        503,
-        { code: 'PAGO_NO_DISPONIBLE' },
-      );
-    const claim = await this.db.rpc('claim_payment_dispatch', { p_id: row.id });
-    if (claim.error) throwStudentPaymentError(claim.error);
-    if (!claim.data) return paymentView(await this.own(studentId, id));
-    const outcome = await new KushkiPaymentProvider(this.config).charge(paymentView(row), {
-      token,
-      contact: {
-        cedula: profile.data.cedula,
+    const unavailable = new AppError(
+      'No pudimos preparar el pago. Consulta tu estado antes de reintentar.',
+      503,
+      { code: 'PAGO_NO_DISPONIBLE' },
+    );
+    const correo = user.data.user?.email;
+    if (profile.error || user.error || !correo) throw unavailable;
+    if (profile.data?.nombres && profile.data.apellidos)
+      return {
+        ...(profile.data.cedula ? { cedula: profile.data.cedula } : {}),
         nombres: profile.data.nombres,
         apellidos: profile.data.apellidos,
-        correo: user.data.user.email,
+        correo,
         ...(profile.data.telefono ? { telefono: profile.data.telefono } : {}),
-      },
-    });
-    if (outcome.referencia) {
-      const reference = await this.db.rpc('record_payment_reference', {
-        p_id: row.id,
-        p_proveedor: 'kushki',
-        p_referencia: outcome.referencia,
-      });
-      if (reference.error) throwStudentPaymentError(reference.error);
-    }
-    return paymentView(await this.own(studentId, id));
+      };
+    const account = await this.db
+      .from('users')
+      .select('nombre_completo,cedula')
+      .eq('id', studentId)
+      .single();
+    if (account.error) throw unavailable;
+    const words = account.data.nombre_completo.trim().split(/\s+/);
+    const split = Math.max(1, Math.floor(words.length / 2));
+    return {
+      ...(/^\d{10}$/.test(account.data.cedula ?? '') ? { cedula: account.data.cedula ?? '' } : {}),
+      nombres: words.slice(0, split).join(' '),
+      apellidos: words.slice(split).join(' ') || words[0],
+      correo,
+    };
   }
   async release(actor: string, reservation: string): Promise<void> {
     const result = await this.db.rpc('admin_release_student_reservation', {

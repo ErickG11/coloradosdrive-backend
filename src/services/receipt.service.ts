@@ -47,6 +47,19 @@ export class ReceiptService {
       .eq('id', r.data.student_id)
       .maybeSingle();
     if (user.error || !user.data) throw unavailable();
-    return { receipt: receiptView(r.data), student: user.data.nombre_completo };
+    const receipt = receiptView(r.data);
+    if (r.data.payment_id) {
+      // '*' tolera que 098 aún no esté aplicada.
+      const p = await this.db.from('payments').select().eq('id', r.data.payment_id).maybeSingle();
+      if (p.error) throw unavailable();
+      if (p.data?.iva_tarifa) receipt.ivaTarifa = p.data.iva_tarifa;
+      if (p.data?.diferido_meses)
+        receipt.diferido = {
+          meses: p.data.diferido_meses,
+          gracia: p.data.diferido_gracia ?? 0,
+          nombre: p.data.diferido_nombre ?? 'Diferido',
+        };
+    }
+    return { receipt, student: user.data.nombre_completo };
   }
 }

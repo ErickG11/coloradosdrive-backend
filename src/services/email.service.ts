@@ -101,6 +101,31 @@ export class EmailService {
     });
   }
 
+  async sendReceiptEmail(params: {
+    to: string;
+    nombreCompleto: string;
+    numero: string;
+    pdf: Buffer;
+  }): Promise<void> {
+    const url = new URL('/student', env.FRONTEND_URL);
+    const text = `Registramos tu pago. Adjuntamos el comprobante ${params.numero}; es un recibo interno, no una factura.`;
+    await this.transporter.sendMail({
+      from: env.EMAIL_FROM,
+      to: params.to,
+      subject: `Comprobante de pago ${params.numero}`,
+      messageId: `<comprobante-${params.numero}@${url.hostname}>`,
+      text: `Hola ${params.nombreCompleto},\n${text}\n${url.toString()}`,
+      html: `<p>Hola ${escapeHtml(params.nombreCompleto)},</p><p>${text}</p><p><a href="${escapeHtml(url.toString())}">Ingresar a la plataforma</a></p>`,
+      attachments: [
+        {
+          filename: `comprobante-${params.numero}.pdf`,
+          content: params.pdf,
+          contentType: 'application/pdf',
+        },
+      ],
+    });
+  }
+
   async sendInstructorCredentials(params: WelcomeEmailParams): Promise<void> {
     const login = new URL('/login', env.FRONTEND_URL).toString();
     const reset = params.reason === 'admin_reset';
