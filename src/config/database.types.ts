@@ -549,6 +549,39 @@ export interface Database {
         };
       };
 
+      set_payment_installments: {
+        Args: {
+          p_actor: string;
+          p_enrollment: string;
+          p_items: { montoCentavos: number; vence: string }[];
+        };
+        Returns: unknown;
+      };
+      begin_installment_payment: {
+        Args: {
+          p_student: string;
+          p_installment: string;
+          p_proveedor: string;
+          p_attempt: string;
+          p_recargo: number;
+        };
+        Returns: StudentPayment;
+      };
+      set_payment_terms: {
+        Args: {
+          p_id: string;
+          p_meses: number | null;
+          p_gracia: number | null;
+          p_tipo: string | null;
+          p_nombre: string | null;
+          p_iva_tarifa: number;
+          p_iva_centavos: number;
+        };
+        Returns: boolean;
+      };
+      claim_receipt_email: { Args: { p_receipt: string }; Returns: boolean };
+      finish_receipt_email: { Args: { p_receipt: string; p_ok: boolean }; Returns: null };
+      notify_overdue_installments: { Args: Record<string, never>; Returns: number };
       claim_payment_reconciliation: {
         Args: Record<string, never>;
         Returns: {
@@ -1181,6 +1214,22 @@ export interface Database {
         'actor_id' | 'action' | 'item_id' | 'target_type' | 'target_id' | 'snapshot'
       >;
       payments: { Row: PaymentRow; Insert: never; Update: never; Relationships: [] };
+      payment_installments: {
+        Row: {
+          id: string;
+          enrollment_id: string;
+          numero: number;
+          monto_centavos: number;
+          abonado_centavos: number;
+          vence_el: string;
+          origen: 'cronograma' | 'abono';
+          anulada_at: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       payment_mail_outbox: {
         Row: {
           payment_id: string;

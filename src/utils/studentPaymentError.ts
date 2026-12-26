@@ -21,6 +21,13 @@ const map: Record<string, [number, string, string]> = {
     'PAYMENTS_REQUIRE_REVIEW',
     'Resuelve el historial de pagos antes de eliminar al alumno.',
   ],
+  IP424: [
+    409,
+    'CRONOGRAMA_DESACTUALIZADO',
+    'El cronograma de cuotas no coincide con el saldo. La escuela debe actualizarlo.',
+  ],
+  IP425: [400, 'CRONOGRAMA_INVALIDO', 'Revisa los montos y las fechas de las cuotas.'],
+  IP426: [400, 'CRONOGRAMA_NO_SUMA', 'Las cuotas deben sumar exactamente el saldo pendiente.'],
   '23505': [409, 'PAGO_CONFLICTO', 'El intento o la referencia ya existe. Consulta su estado.'],
   '42501': [403, 'PAGO_NO_PERMITIDO', 'No tienes permiso para registrar este pago.'],
   '22023': [400, 'PAGO_INVALIDO', 'Los datos del intento de pago no son válidos.'],

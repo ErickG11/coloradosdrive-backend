@@ -1,7 +1,7 @@
 import type { StudentPayment } from '../../models/studentPayment.model';
 export type ProviderResult = 'aprobado' | 'rechazado' | 'pendiente';
 export interface PaymentContact {
-  cedula: string;
+  cedula?: string;
   nombres: string;
   apellidos: string;
   correo: string;

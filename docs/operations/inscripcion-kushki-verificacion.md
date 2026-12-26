@@ -330,3 +330,9 @@ para cobros: comprobar request completo y CI, respuesta HTTP y ticket, correlaci
 firma/reintentos reales, CSP/OTP/3DS y habilitación/certificación del comercio. Los
 casos SQL de rechazo cero/sin ticket se corrigieron y verifican por el arnés; su
 recorrido extremo a extremo, incluida la correlación 202, permanece pendiente.
+
+## Revisión CD-348 (25/12/2026)
+
+`docs.kushki.com` y `api-docs.kushkipagos.com` piden contraseña: no se pudo releer la documentación oficial.
+Siguen sin verificar: `documentType`, `ticketNumber` en la respuesta del cargo, forma de la respuesta de
+diferido, contrato de Analytics y reenvío manual de webhooks. Validar en UAT antes de producción.

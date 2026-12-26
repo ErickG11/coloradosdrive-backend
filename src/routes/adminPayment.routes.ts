@@ -11,7 +11,12 @@ import { AppError } from '../utils/AppError';
 import { throwStudentPaymentError } from '../utils/studentPaymentError';
 import { supabaseAdmin } from '../config/supabase';
 import { env } from '../config/env';
-import { paymentService, strictPaymentBody, paymentRateKey } from './studentPayment.routes';
+import {
+  installmentService,
+  paymentService,
+  strictPaymentBody,
+  paymentRateKey,
+} from './studentPayment.routes';
 export const adminPaymentRouter = Router();
 adminPaymentRouter.use(asyncHandler(authenticate), requireRole('admin'));
 adminPaymentRouter.use(requireEnrollmentPermission('view_payments_invoices'));
@@ -67,6 +72,39 @@ adminPaymentRouter.get(
         : null,
       cotizacion,
     });
+  }),
+);
+adminPaymentRouter.get(
+  '/alumnos/:id/cuotas',
+  [param('id').isUUID().withMessage('Selecciona un alumno válido.')],
+  validateFields,
+  asyncHandler(async (req, res) => {
+    const data = matchedData<{ id: string }>(req);
+    res.json({ matriculas: await installmentService.accounts(data.id) });
+  }),
+);
+adminPaymentRouter.put(
+  '/matriculas/:id/cuotas',
+  [
+    param('id').isUUID().withMessage('Selecciona una matrícula válida.'),
+    strictPaymentBody(['cuotas']),
+    body('cuotas').isArray({ max: 36 }).withMessage('Define como máximo 36 cuotas.'),
+    body('cuotas.*.montoCentavos')
+      .isInt({ min: 1, max: 100_000_000 })
+      .withMessage('Cada cuota necesita un monto mayor que cero.')
+      .toInt(),
+    body('cuotas.*.vence')
+      .isDate({ format: 'YYYY-MM-DD', strictMode: true })
+      .withMessage('Cada cuota necesita una fecha válida.'),
+  ],
+  validateFields,
+  asyncHandler(async (req, res) => {
+    if (!req.user) throw new AppError('Inicia sesión nuevamente.', 401);
+    const { id } = matchedData<{ id: string }>(req, { locations: ['params'] });
+    // strictPaymentBody valida el cuerpo completo; se leen solo los campos validados.
+    const { cuotas } = req.body as { cuotas: { montoCentavos: number; vence: string }[] };
+    await installmentService.define(req.user.id, id, cuotas);
+    res.status(204).send();
   }),
 );
 adminPaymentRouter.post(

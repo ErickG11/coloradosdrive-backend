@@ -16,6 +16,9 @@ export interface StudentPayment {
   serverNow: string;
   requiereRevision: boolean;
   puedeCobrar?: boolean;
+  concepto?: 'reserva' | 'cuota';
+  diferidoMeses?: number;
+  ivaTarifa?: number;
 }
 export interface PaymentRow extends Record<string, unknown> {
   id: string;
@@ -40,4 +43,14 @@ export interface PaymentRow extends Record<string, unknown> {
   created_at: string;
   updated_at: string;
   confirmed_at: string | null;
+  // Migración 098.
+  concepto?: 'reserva' | 'cuota';
+  installment_id?: string | null;
+  diferido_meses?: number | null;
+  diferido_gracia?: number | null;
+  diferido_tipo?: string | null;
+  diferido_nombre?: string | null;
+  iva_tarifa?: number;
+  iva_incluido_centavos?: number;
+  reconciliation_result?: string | null;
 }

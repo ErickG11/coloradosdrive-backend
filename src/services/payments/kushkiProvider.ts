@@ -3,6 +3,17 @@ import type { PaymentConfig } from '../../config/paymentConfig';
 import type { PaymentContact, PaymentProvider, ProviderOutcome } from './paymentProvider';
 import { logSafeError } from '../../utils/safeLog';
 import { AppError } from '../../utils/AppError';
+import { kushkiBaseUrl } from './kushkiApi';
+import type { DeferredChoice } from './kushkiDeferred';
+
+/** El importe ya incluye IVA; con tarifa 0 todo va en subtotalIva0. */
+export function vatBreakdown(
+  totalCentavos: number,
+  percent: number,
+): { baseCentavos: number; ivaCentavos: number } {
+  const ivaCentavos = Math.round((totalCentavos * percent) / (100 + percent));
+  return { baseCentavos: totalCentavos - ivaCentavos, ivaCentavos };
+}
 
 // Fuentes oficiales EC en docs/operations/inscripcion-pagos-proveedores.md.
 // Nunca tokeniza: solo recibe el token opaco de Hosted Fields del navegador.
@@ -10,18 +21,16 @@ export class KushkiPaymentProvider implements PaymentProvider {
   constructor(private readonly config: PaymentConfig) {}
   async charge(
     payment: StudentPayment,
-    input: { token?: string; contact?: PaymentContact },
+    input: { token?: string; contact?: PaymentContact; diferido?: DeferredChoice },
   ): Promise<ProviderOutcome> {
     if (!input.token || !input.contact)
       throw new AppError('Completa la tokenización de la tarjeta.', 400, {
         code: 'TOKEN_PAGO_REQUERIDO',
       });
-    const base =
-      this.config.KUSHKI_ENVIRONMENT === 'uat'
-        ? 'https://api-uat.kushkipagos.com'
-        : 'https://api.kushkipagos.com';
+    const vat = vatBreakdown(payment.totalCentavos, this.config.PAYMENT_VAT_PERCENT);
+    const taxed = vat.ivaCentavos > 0;
     try {
-      const response = await fetch(`${base}/card/v1/charges`, {
+      const response = await fetch(`${kushkiBaseUrl(this.config)}/card/v1/charges`, {
         method: 'POST',
         redirect: 'error',
         signal: AbortSignal.timeout(30_000),
@@ -32,21 +41,32 @@ export class KushkiPaymentProvider implements PaymentProvider {
         body: JSON.stringify({
           token: input.token,
           amount: {
-            subtotalIva: 0,
-            subtotalIva0: payment.totalCentavos / 100,
-            iva: 0,
+            subtotalIva: taxed ? vat.baseCentavos / 100 : 0,
+            subtotalIva0: taxed ? 0 : payment.totalCentavos / 100,
+            iva: vat.ivaCentavos / 100,
             ice: 0,
             currency: 'USD',
           },
           contactDetails: {
-            documentType: 'CI',
-            documentNumber: input.contact.cedula,
+            // Sin cédula (pasaporte) no se inventa un tipo de documento.
+            ...(input.contact.cedula
+              ? { documentType: 'CI', documentNumber: input.contact.cedula }
+              : {}),
             firstName: input.contact.nombres,
             lastName: input.contact.apellidos,
             email: input.contact.correo,
             ...(input.contact.telefono ? { phoneNumber: input.contact.telefono } : {}),
           },
           metadata: { drivePaymentId: payment.id },
+          ...(input.diferido
+            ? {
+                deferred: {
+                  creditType: input.diferido.tipo,
+                  months: input.diferido.meses,
+                  graceMonths: input.diferido.gracia,
+                },
+              }
+            : {}),
         }),
       });
       // Un error/transporte incierto NO se traduce en rechazo ni en un segundo cobro.
