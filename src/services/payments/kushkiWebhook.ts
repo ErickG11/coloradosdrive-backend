@@ -3,6 +3,7 @@ import type { PaymentConfig } from '../../config/paymentConfig';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../../config/database.types';
 import { AppError } from '../../utils/AppError';
+import { logSafeError } from '../../utils/safeLog';
 import { paymentDigest } from '../studentPayment.service';
 import { throwStudentPaymentError } from '../../utils/studentPaymentError';
 // Política oficial de reintentos: hasta3h;5min adicionales para tránsito/reloj.
@@ -29,25 +30,31 @@ export function verifyKushkiWebhook(
   const canonical = JSON.stringify(body);
   const time = headers.id;
   const signature = headers.signature;
-  const unauthorized = (): AppError =>
-    new AppError('Firma de pago inválida.', 401, { code: 'FIRMA_PAGO_INVALIDA' });
+  // Solo se registra qué comprobación falló: nunca valores, cabeceras ni cuerpo.
+  const unauthorized = (
+    motivo: 'configuracion' | 'cabeceras' | 'comercio' | 'hora' | 'firma',
+  ): AppError => {
+    logSafeError(`kushki_webhook_rechazado_${motivo}`);
+    return new AppError('Firma de pago inválida.', 401, { code: 'FIRMA_PAGO_INVALIDA' });
+  };
+  if (!config.KUSHKI_WEBHOOK_SECRET || !config.KUSHKI_MERCHANT_ID)
+    throw unauthorized('configuracion');
   if (
-    !config.KUSHKI_WEBHOOK_SECRET ||
-    !config.KUSHKI_MERCHANT_ID ||
     !time ||
     !/^\d{10}(\d{3})?$/.test(time) ||
     !signature ||
     !/^[a-fA-F0-9]{64}$/.test(signature) ||
-    headers.key !== config.KUSHKI_MERCHANT_ID ||
     !canonical
   )
-    throw unauthorized();
+    throw unauthorized('cabeceras');
+  if (headers.key !== config.KUSHKI_MERCHANT_ID) throw unauthorized('comercio');
   const timestamp = Number(time) * (time.length === 10 ? 1000 : 1);
-  if (Date.now() - timestamp > MAX_AGE_MS || timestamp - Date.now() > 300_000) throw unauthorized();
+  if (Date.now() - timestamp > MAX_AGE_MS || timestamp - Date.now() > 300_000)
+    throw unauthorized('hora');
   const computed = createHmac('sha256', config.KUSHKI_WEBHOOK_SECRET)
     .update(`${canonical}.${time}`)
     .digest();
-  if (!timingSafeEqual(computed, Buffer.from(signature, 'hex'))) throw unauthorized();
+  if (!timingSafeEqual(computed, Buffer.from(signature, 'hex'))) throw unauthorized('firma');
   const data = object(body);
   // La ausencia o invalidez de metadata no invalida una firma: aún se puede
   // correlacionar por ticket con un pago Kushki propio.
