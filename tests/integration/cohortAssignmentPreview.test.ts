@@ -33,8 +33,8 @@ const cohortRow = {
   precio: '150.00',
   cupo_maximo: 20,
   fecha_inicio_matricula: '2026-09-01',
-  fecha_fin_matricula: '2026-12-31',
-  fecha_inicio_curso: '2027-01-15',
+  fecha_fin_matricula: '2099-12-31',
+  fecha_inicio_curso: '2100-01-15',
   created_at: '2025-12-01T00:00:00Z',
 };
 
