@@ -12,6 +12,7 @@ import type {
   UpdatePracticeSlotInput,
 } from '../models/practiceSlot.model';
 import { AppError } from '../utils/AppError';
+import { assertInsideCourseWindow, type CourseDates } from '../utils/practiceSlotCourseWindow';
 import { computeColorSemana } from '../utils/colorSemana';
 import { effectivePracticeDuration, throwPracticeWriteError } from '../utils/practiceSlotIntegrity';
 import { normalizePracticeScheduledAt } from '../utils/practiceSlotTimestamp';
@@ -113,7 +114,8 @@ export class PracticeSlotService {
   async createSlot(input: CreatePracticeSlotInput): Promise<PracticeSlot> {
     const duration = effectivePracticeDuration(input.durationMinutes);
     const scheduledAt = normalizePracticeScheduledAt(input.scheduledAt);
-    await this.assertCohortExists(input.cohortId);
+    const cohort = await this.getCohortDatesOrThrow(input.cohortId);
+    assertInsideCourseWindow(scheduledAt, cohort);
     await this.assertInstructorExists(input.instructorId);
 
     const { data, error } = await this.supabase
@@ -317,10 +319,17 @@ export class PracticeSlotService {
     effectivePracticeDuration(input.durationMinutes);
     const scheduledAt =
       input.scheduledAt === undefined ? undefined : normalizePracticeScheduledAt(input.scheduledAt);
-    if (input.instructorId !== undefined) {
+    if (input.instructorId !== undefined || scheduledAt !== undefined) {
       const current = await this.getSlotRowOrThrow(id);
-      if (input.instructorId !== current.instructor_id) {
+      if (input.instructorId !== undefined && input.instructorId !== current.instructor_id) {
         await this.assertInstructorExists(input.instructorId);
+      }
+      // Solo se valida al mover la franja: reenviar el mismo horario no debe
+      // bloquear otras ediciones de una franja que ya quedó fuera del curso.
+      // Una franja reclamada sigue respondiendo 409 en el UPDATE de abajo.
+      if (scheduledAt !== undefined && current.status === 'disponible'
+        && Date.parse(scheduledAt) !== Date.parse(current.scheduled_at)) {
+        await this.assertMoveInsideCourseWindow(current.cohort_id, scheduledAt);
       }
     }
 
@@ -364,10 +373,18 @@ export class PracticeSlotService {
     }
   }
 
-  private async assertCohortExists(cohortId: string): Promise<void> {
+  private async assertMoveInsideCourseWindow(
+    cohortId: string | null,
+    scheduledAt: string,
+  ): Promise<void> {
+    if (!cohortId) return;
+    assertInsideCourseWindow(scheduledAt, await this.getCohortDatesOrThrow(cohortId));
+  }
+
+  private async getCohortDatesOrThrow(cohortId: string): Promise<CourseDates> {
     const { data, error } = await this.supabase
       .from('cohorts')
-      .select('id')
+      .select('id, fecha_inicio_curso, fecha_fin_curso')
       .eq('id', cohortId)
       .maybeSingle();
     if (error) {
@@ -376,6 +393,7 @@ export class PracticeSlotService {
     if (!data) {
       throw new AppError('La cohorte indicada no existe', 404);
     }
+    return data;
   }
 
   private async assertInstructorExists(instructorId: string): Promise<void> {

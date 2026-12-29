@@ -616,6 +616,11 @@ describe('practice-slots endpoints', () => {
           .mockReturnValueOnce(
             createChain({ data: { id: instructorId, rol: 'instructor', activo: true }, error: null }),
           );
+      } else {
+        // Mover la franja lee primero la fila actual y las fechas de su cohorte.
+        mockedFrom
+          .mockReturnValueOnce(createChain({ data: buildSlotRow(), error: null }))
+          .mockReturnValueOnce(createChain({ data: { id: cohortId }, error: null }));
       }
       const write = createChain({ data: buildSlotRow({ scheduled_at: expected }), error: null });
       mockedFrom.mockReturnValueOnce(write);
@@ -724,6 +729,8 @@ describe('practice-slots endpoints', () => {
           .mockReturnValueOnce(
             createChain({ data: { id: instructorId, rol: 'instructor', activo: true }, error: null }),
           );
+      } else {
+        mockedFrom.mockReturnValueOnce(createChain({ data: buildSlotRow(), error: null }));
       }
       mockedFrom.mockReturnValueOnce(
         createChain({
